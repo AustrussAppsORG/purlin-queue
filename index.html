@@ -1103,6 +1103,9 @@ function recordEvent(event, itemKey, data){
 }
 async function flushOutbox(){
   if(flushing) return flushing;
+  // Cleared in .finally after the assignment, not inside the async body: with
+  // an empty queue the body finishes before `flushing` is assigned, and a
+  // clear inside it would run first and leave `flushing` set forever.
   flushing = (async () => {
     try{
       let box = Store.getOutbox();
@@ -1114,11 +1117,11 @@ async function flushOutbox(){
       }
     }catch(e){
       // Left in the queue; the red "Not saved" pill shows and it's retried.
-    }finally{
-      flushing = null;
-      updateOutboxPill();
     }
-  })();
+  })().finally(() => {
+    flushing = null;
+    updateOutboxPill();
+  });
   return flushing;
 }
 function updateOutboxPill(){

@@ -1,0 +1,126 @@
+# Purlin Queue (Austruss purlin roll former)
+
+Single-file HTML tablet app for the purlin roll former operator. It runs on a
+Samsung tablet in Chrome, installed via Add to Home Screen, and prints labels
+on a Zebra ZT41142 (203 dpi) over Bluetooth Low Energy. No build step, no
+framework, no bundler: the app is `index.html` with its CSS and JS inline,
+served as-is by GitHub Pages from `main` (root folder) at
+**https://austrussappsorg.github.io/purlin-queue/**. **`index.html` on `main`
+is the only source of truth.**
+
+The operator picks a work order from the Smartsheet schedule, the app reads
+that work order's yard list PDF, and the operator taps Print on each mark as it
+comes off the machine. Printing a piece marks it done. Pieces are then grouped
+into packs, and each pack gets its own label with a QR code back to the
+Smartsheet row.
+
+Users are production staff, not developers. Explain changes in plain steps and
+ask before big decisions. Never use em dashes in anything you write for the
+user; use commas or hyphens.
+
+The old files (`purlin-queue (5).html`, `purlin-operator.html`,
+`purlin-jobs-database.html`) are the previous localStorage-only version. They
+are kept until the bay is happy with the new app; don't edit them.
+
+## Sibling apps
+
+`AustrussAppsORG/frame-ticker` (LGS bay) and `AustrussAppsORG/Structural-Checklist`
+(structural bay) share the design system and the Smartsheet proxy. The
+Cloudflare Worker (`smartsheet-proxy-worker.js`) lives in Structural-Checklist.
+Read their `CLAUDE.md` files: their hard-won constraints apply here too. These
+are separate files on purpose, never merge them.
+
+## Hard-won constraints
+
+- **Smartsheet sends no CORS headers.** Everything goes through the Worker
+  (`/api/*` passthrough, `/download`), guarded by an `X-App-Key` header. The
+  Worker URL and APP_KEY are typed in once on each tablet (Settings, Change
+  connection) and kept in localStorage.
+- **Supabase does send CORS headers**, so events go direct from the browser.
+- **Read cell `value`, not `displayValue`. Match columns by title, never by
+  ID.** Report cells use `virtualColumnId`, not `columnId`.
+- **localStorage is never the source of truth.** It holds connection details,
+  printer settings and the offline outbox (`pq_outbox`) only. All keys start
+  with `pq_`.
+
+## Smartsheet specifics
+
+- Job list: the `Purlin - Work Orders` report, ID `5497554792828804`, over the
+  Work Order sheet `8417646009601924`. To do / Completed is split on the
+  Complete column. Order: Scheduled Start Date first where it's filled in
+  (mostly blank as of Dec 2026), then the report's own row order.
+- Useful report columns: Primary, Complete, Project & Zone Number, Work Order
+  Type, Scheduled Start/End Date, P_Purpose (Site/Factory), P_Size #1-5,
+  P_Meters #n, P_Total Weight (kg).
+- Each purlin work order has one **Yard List** PDF (`CONFIG.YARD_LIST_NAME_RE`).
+  Smartsheet's own `Cover Page`, `Pack Label` and `Mapping` PDFs are never
+  offered. If there's more than one candidate the operator picks.
+
+## Yard list parsing
+
+The yard list is the PURLIN - SITE or PURLIN - CASSETTES/FACTORY tab of the
+Job Info File, printed to PDF. Parsed with pdf.js 3.11.174 (cdnjs).
+
+- Columns: Rev. | Mark | Material | Size | Qty | Length | Finish | Comment /
+  Pack List | F | P | L. Values are placed by x position under the headers,
+  because cells can be blank and Material can contain spaces.
+- The header row is only on page 1. The Total row and Total Weight line are on
+  the last page.
+- A mark can repeat with a different length (R121 at 7314 and 7316), so item
+  keys are the mark, then `MARK @length`, then `#n` if both repeat. Keys are
+  stored in Supabase, so don't change the scheme without a migration plan.
+- The app warns when the quantities don't add up to the Total row. 25455
+  Building 1 has a wrong Total in the PDF itself (75 vs 77); the test pins it.
+- Weights per item are **estimates**: the PDF's Total Weight shared in
+  proportion to metres × section depth × gauge.
+
+## Supabase
+
+Project `vrhapkrtbxcccmbnjkco` (shared with frame-ticker). Table
+`purlin_events` is append-only: RLS lets the publishable key select and insert,
+nothing else. Columns: id, created_at, client_at, work_order_id, row_id, event,
+item_key, data (jsonb), device. Events:
+
+- `set_done`: absolute done count for an item. Latest id wins.
+- `pack_create` / `pack_delete`: pack number and its items.
+- `session_start` / `session_end`: operator sessions.
+- `print`: label print log.
+
+State is rebuilt by replaying events (`replayEvents`). Events that fail to send
+wait in the outbox and are retried; the pill in the top bar shows the count.
+
+## Printing
+
+- Primary: Web Bluetooth to the Zebra BLE parser service
+  `38eb4a80-c570-11e3-9507-0002a5d5c51b`, write characteristic `...4a82...`,
+  sending ZPL in 180-byte chunks (falls back to 20). Printer must have
+  `bluetooth.le.controller_mode` set to `both`.
+- Fallback: the Android print dialog (Zebra Print Service app) with HTML labels
+  and `@page` sized to the label.
+- Labels are 102 × 48 mm (`^PW815 ^LL384` at 203 dpi, scaled for 300/600).
+  Piece label: big mark, n of N, job no., length, profile. Pack label: pack
+  number, job, item list (paged if long) and a QR to the row permalink.
+
+## Privacy
+
+The yard list PDFs carry site contact names and mobile numbers, and **this repo
+is public**. Real PDFs go in `samples-private/` (gitignored) only. Fixtures in
+`test/fixtures/` are cut by `node test/parsers.mjs --make-fixtures`, which
+keeps only the Job No / Zone / PURLIN ITEMS lines and the table. Check any new
+fixture for names, phone numbers, addresses and initials before committing.
+
+## Testing
+
+```bash
+npm install
+npm test
+```
+
+- `test/parsers.mjs` runs everything in `index.html` above the `APP STATE`
+  banner (DOM-free code) against the fixtures, plus unit checks on keys,
+  replay and ZPL.
+- `test/ui.mjs` boots the whole app in jsdom with Smartsheet, Supabase, pdf.js
+  and a fake Zebra stubbed.
+
+To try a branch on a tablet before merging:
+`https://raw.githack.com/AustrussAppsORG/purlin-queue/<branch>/index.html`

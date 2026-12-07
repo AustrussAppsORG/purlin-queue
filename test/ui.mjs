@@ -1,0 +1,206 @@
+// Boots index.html in jsdom with Smartsheet (the Worker), Supabase, pdf.js
+// and Web Bluetooth stubbed, and clicks through the operator's day:
+// connect -> job list -> open job -> print a line -> build a pack -> finish.
+// Asserts on wiring: what gets sent to Supabase and to the printer.
+//
+//   node test/ui.mjs
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { JSDOM } from 'jsdom';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, '..');
+let html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+// External scripts (pdf.js from the CDN) are replaced by the stub below.
+html = html.replace(/<script src="[^"]+"><\/script>/g, '');
+
+let failures = 0, checks = 0;
+function check(cond, msg){ checks++; if(!cond){ failures++; console.log('  FAIL ' + msg); } }
+const tick = (ms) => new Promise(r => setTimeout(r, ms || 0));
+async function settle(){ for(let i = 0; i < 8; i++) await tick(5); }
+
+// A fixture's text items stand in for the PDF pdf.js would read.
+const fixture = JSON.parse(fs.readFileSync(path.join(here, 'fixtures', '25411-LGS-F1-721 Yard List - Purlins - Cassette.json'), 'utf8'));
+
+const report = {
+  totalRowCount: 3,
+  columns: ['Primary', 'Complete', 'Project & Zone Number', 'Work Order Type', 'Scheduled Start Date', 'P_Purpose', 'P_Total Weight (kg)', 'P_Size #1', 'P_Meters #1 (m)']
+    .map((t, i) => ({ title: t, virtualId: 100 + i })),
+  rows: [
+    { id: 11, sheetId: 8417646009601924, cells: cells(['W-14551', 'Not Started', '25411 - The Ponds - F1', 'Purlins', null, 'Factory', 9656, '(RIH) EC250 x 1.90 BMT', 1500]) },
+    { id: 12, sheetId: 8417646009601924, cells: cells(['W-14550', 'Complete', '25411 - The Ponds - F1', 'Purlins', null, 'Site', 655, '(RIH) EC250 x 1.90 BMT', 90]) },
+    { id: 13, sheetId: 8417646009601924, cells: cells(['W-14400', 'Not Started', '99999 - Elsewhere - 1', 'Structural', null, '', 0, '', 0]) }
+  ]
+};
+function cells(vals){ return vals.map((v, i) => ({ virtualColumnId: 100 + i, value: v })); }
+
+const posted = [];   // Supabase inserts
+const requests = []; // every fetch URL
+let supabaseDown = false;
+
+const dom = new JSDOM(html, {
+  runScripts: 'dangerously',
+  pretendToBeVisual: true,
+  url: 'https://austrussappsorg.github.io/purlin-queue/',
+  beforeParse(window){
+    window.localStorage.setItem('pq_worker_url', 'https://proxy.example.workers.dev');
+    window.localStorage.setItem('pq_app_key', 'k');
+    window.TextEncoder = TextEncoder; // Chrome has it; jsdom's window doesn't
+    window.print = () => { window.__printed = (window.__printed || 0) + 1; };
+    window.pdfjsLib = {
+      GlobalWorkerOptions: {},
+      getDocument(){ return { promise: Promise.resolve({
+        numPages: fixture.pages.length,
+        getPage: async (n) => ({ getTextContent: async () => ({ items: fixture.pages[n - 1].map(i => ({ str: i.str, transform: [i.h, 0, 0, i.h, i.x, i.y] })) }) })
+      }) }; }
+    };
+    // Web Bluetooth: a fake Zebra that records what it's sent.
+    window.__zebra = [];
+    const char = { writeValueWithResponse: async (bytes) => { window.__zebra.push(Buffer.from(bytes).toString('utf8')); } };
+    const device = { name: 'XXZTJ21-ZT411', addEventListener(){}, gatt: { connected: false,
+      connect: async function(){ this.connected = true; return { getPrimaryService: async () => ({ getCharacteristic: async () => char }) }; },
+      disconnect(){ this.connected = false; } } };
+    window.navigator.bluetooth = { requestDevice: async () => device, getDevices: async () => [] };
+    window.fetch = async (url, opts) => {
+      url = String(url);
+      requests.push(url);
+      const json = (b, status) => ({ ok: (status || 200) < 300, status: status || 200, json: async () => b, text: async () => JSON.stringify(b), arrayBuffer: async () => new ArrayBuffer(8) });
+      if(url.includes('/api/reports/5497554792828804')) return json(report);
+      if(url.includes('/attachments')) return json({ data: [
+        { id: 1, name: 'Cover Page_W-14551_301126 1200 PM.pdf', attachmentType: 'FILE' },
+        { id: 2, name: 'Pack Label_W-14551.pdf', attachmentType: 'FILE' },
+        { id: 3, name: '25411-LGS-F1-721 (1) ZONE F1 - Yard List - Purlins - Cassette.pdf', attachmentType: 'FILE' }
+      ] });
+      if(url.includes('rowPermalink')) return json({ permalink: 'https://app.smartsheet.com/sheets/abc?rowId=11' });
+      if(url.includes('/download?')) return json({});
+      if(url.includes('/rest/v1/purlin_events')){
+        if(supabaseDown) throw new Error('offline');
+        if(opts && opts.method === 'POST'){ posted.push(...JSON.parse(opts.body)); return json(null, 201); }
+        if(url.includes('work_order_id=eq.W-14551')) return json([
+          { id: 1, event: 'set_done', item_key: 'R101', data: { done: 23 }, created_at: '2026-12-07T01:00:00Z' },
+          { id: 2, event: 'session_start', data: { session_start: '2026-12-07T00:30:00Z' }, created_at: '2026-12-07T00:30:00Z' }
+        ]);
+        return json([{ work_order_id: 'W-14551', event: 'session_start', data: { session_start: new Date(Date.now() - 3600e3).toISOString() } }]);
+      }
+      return json({ error: 'unexpected ' + url }, 404);
+    };
+  }
+});
+const { window } = dom;
+const $ = (s) => window.document.querySelector(s);
+const $$ = (s) => [...window.document.querySelectorAll(s)];
+const click = (el) => el.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+await settle();
+
+console.log('Job list');
+check($('#screen-jobs').classList.contains('active'), 'boots to the job list when configured');
+const cards = $$('.job-card');
+check(cards.length === 1, 'To do shows only open Purlins work orders (got ' + cards.length + ')');
+check(cards[0] && cards[0].textContent.includes('W-14551') && cards[0].textContent.includes('Factory'), 'card shows work order and Factory');
+check(cards[0] && cards[0].querySelector('.live-token'), 'In progress token from an open session in Supabase');
+check(cards[0] && cards[0].textContent.includes('EC250 x 1.90'), 'card shows the size from P_Size');
+click($('#jobListTabs button[data-list=completed]'));
+check($$('.job-card').length === 1 && $('.job-card').textContent.includes('W-14550'), 'Completed list');
+click($('#jobListTabs button[data-list=todo]'));
+
+console.log('Open job');
+click($('.job-card'));
+await settle();
+check(requests.some(u => u.includes('/download?sheetId=8417646009601924&attachmentId=3')), 'downloads the Yard List, not the cover page or pack label');
+check($('#screen-items').classList.contains('active'), 'items screen shows');
+check($('#totalCount').textContent === '179', 'total pieces from the yard list (got ' + $('#totalCount').textContent + ')');
+check($('#doneCount').textContent === '23', 'done count replayed from Supabase (got ' + $('#doneCount').textContent + ')');
+check($('#jobHeader').textContent.includes('W-14551'), 'header shows the work order');
+check($$('#profileChips button').length === 5, 'profile chips: All + 4 profiles (got ' + $$('#profileChips button').length + ')');
+check(!$$('.item-row .m').some(m => m.textContent === 'R101'), 'To do hides the finished line R101');
+
+console.log('Print a line');
+const r102 = $$('.item-row').find(r => r.querySelector('.m').textContent === 'R102');
+click(r102.querySelector('.print-btn'));
+await settle();
+const zpl = window.__zebra.join('');
+check((zpl.match(/\^XA/g) || []).length === 20, '20 piece labels sent to the printer for R102 x20 (got ' + (zpl.match(/\^XA/g) || []).length + ')');
+check(zpl.includes('^FDR102^FS') && zpl.includes('1/20') && zpl.includes('20/20'), 'labels carry the mark and n/of');
+check(zpl.includes('Job 25411') && zpl.includes('W-14551'), 'labels carry job and work order');
+check(posted.some(e => e.event === 'set_done' && e.item_key === 'R102' && e.data.done === 20 && e.work_order_id === 'W-14551'), 'R102 saved as done to Supabase');
+check(posted.some(e => e.event === 'print' && e.item_key === 'R102' && e.data.labels === 20), 'print logged');
+check($('#doneCount').textContent === '43', 'done count updates (got ' + $('#doneCount').textContent + ')');
+check($('#printerPill').classList.contains('on'), 'printer pill goes green once connected');
+
+console.log('Partial done in the item sheet');
+const r115 = $$('.item-row').find(r => r.querySelector('.m').textContent === 'R115');
+click(r115);
+click($('#modalSheet [data-a="d+"]')); click($('#modalSheet [data-a="d+"]')); click($('#modalSheet [data-a="d+"]'));
+click($('#modalSheet [data-a=save]'));
+await settle();
+check(posted.some(e => e.event === 'set_done' && e.item_key === 'R115' && e.data.done === 3), 'stepper sets 3 done');
+check($$('.item-row.part').length === 1, 'part-done line shows as part done');
+
+console.log('Repeated mark');
+click($('#statusChips button[data-status=all]'));
+const r121 = $$('.item-row').filter(r => r.querySelector('.m').textContent === 'R121');
+check(r121.length === 2, 'both R121 lines listed');
+click(r121[1].querySelector('.check'));
+await settle();
+check(posted.some(e => e.event === 'set_done' && e.item_key === 'R121 @7316' && e.data.done === 5), 'tick saves under the length key');
+
+console.log('Packs');
+click($('#tabbar button[data-tab=packs]'));
+await settle();
+check($('#screen-packs').classList.contains('active'), 'packs screen');
+const r102p = $$('.pack-avail').find(r => r.querySelector('.m').textContent === 'R102');
+click(r102p.querySelector('[data-a=all]'));
+const r116p = $$('.pack-avail').find(r => r.querySelector('.m').textContent === 'R116');
+click(r116p.querySelector('[data-a="+"]'));
+check($('#stagedText').textContent.startsWith('Pack 1: 21 pcs'), 'staged bar (got ' + $('#stagedText').textContent + ')');
+window.__zebra.length = 0;
+click($('#btnCreatePack'));
+await settle();
+const pc = posted.find(e => e.event === 'pack_create');
+check(pc && pc.data.number === 1 && pc.data.contents.length === 2, 'pack_create saved');
+const pz = window.__zebra.join('');
+check(pz.includes('PACK 1') && pz.includes('R102 x20') && pz.includes('R116 x1'), 'pack label printed with contents');
+check(pz.includes('^FDQA,https://app.smartsheet.com/sheets/abc?rowId=11'), 'pack label QR is the row link');
+check($$('.pack-card').length === 1, 'pack listed');
+check(!$$('.pack-avail').some(r => r.querySelector('.m').textContent === 'R102'), 'fully packed R102 leaves the available list');
+
+console.log('Sessions');
+click($('#tabbar button[data-tab=items]'));
+click($('#btnStartJob'));
+await settle();
+check(posted.some(e => e.event === 'session_start'), 'session_start saved');
+check($('#btnFinishJob').style.display === 'block', 'Finish session shows');
+const r116 = $$('.item-row').find(r => r.querySelector('.m').textContent === 'R116');
+click(r116.querySelector('.check'));
+click($('#btnFinishJob'));
+click($('#modalSheet [data-a=yes]'));
+await settle();
+const se = posted.find(e => e.event === 'session_end');
+check(se && se.data.pieces === 10 && Math.abs(se.data.metres - 132.4) < 0.2, 'session_end counts pieces and metres since Start Job (got ' + JSON.stringify(se && se.data) + ')');
+
+console.log('Offline');
+supabaseDown = true;
+const before = posted.length;
+const r117 = $$('.item-row').find(r => r.querySelector('.m').textContent === 'R117');
+click(r117.querySelector('.check'));
+await settle();
+check($('#outboxPill').style.display !== 'none', 'Not saved pill shows when Supabase is unreachable');
+check(JSON.parse(window.localStorage.getItem('pq_outbox')).length === 1, 'event kept in the outbox');
+supabaseDown = false;
+click($('#outboxPill'));
+await settle();
+check(posted.length === before + 1 && posted[posted.length - 1].item_key === 'R117', 'outbox sent once back online');
+check($('#outboxPill').style.display === 'none', 'pill clears');
+
+console.log('Print dialog fallback');
+window.localStorage.setItem('pq_print_method', 'dialog');
+const r119 = $$('.item-row').find(r => r.querySelector('.m').textContent === 'R119');
+click(r119);
+click($('#modalSheet [data-a=print]'));
+await settle();
+check(window.__printed === 1, 'window.print used when the method is the print dialog');
+check(window.document.getElementById('labelPageStyle').textContent.includes('size:102mm 48mm'), '@page sized to the label');
+
+console.log((failures ? 'FAILED ' + failures : 'OK') + ' (' + checks + ' checks)');
+process.exit(failures ? 1 : 0);
