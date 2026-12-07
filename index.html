@@ -219,6 +219,12 @@
   .paint-bar .grow{flex:1;}
   .paint-bar .clear{flex-shrink:0;min-height:42px;padding:0 14px;border:2px solid var(--line);border-radius:11px;background:#fff;font-size:13px;font-weight:800;color:var(--text);}
   body.paint-mode #itemList .item-row{cursor:crosshair;}
+  .shaded{background:var(--shade) !important;}
+  .cnote{display:inline-flex;flex-wrap:wrap;gap:4px 10px;margin-top:5px;padding:3px 8px;border-radius:6px;background:rgba(255,255,255,.75);font-size:13px;font-weight:800;color:var(--text);}
+  .cnote .cdot{width:10px;height:10px;margin-right:5px;}
+  .paint-one{flex-shrink:0;width:64px;min-height:56px;border-radius:12px;border:3px solid;background:#fff;font-size:18px;font-weight:800;}
+  .paint-all{flex-shrink:0;min-width:96px;min-height:56px;padding:0 12px;border:none;border-radius:12px;color:#fff;font-size:15px;font-weight:800;line-height:1.1;}
+  .paint-all.undo{background:#fff !important;color:var(--text);border:2px solid var(--line);}
   .cdot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:7px;vertical-align:middle;}
   .group-header{
     display:flex;justify-content:space-between;align-items:baseline;gap:10px;
@@ -278,6 +284,7 @@
   #packsPanel .pp-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;}
   #packsPanel .pp-head .sub{font-size:13px;color:var(--muted);font-weight:700;margin-top:2px;}
   #packsPanel .pp-head .btn{width:auto;padding:0 20px;}
+  .pack-card .c .of{color:var(--orange-dark);font-weight:800;}
   .pack-card .c .pc{display:inline-block;margin-right:10px;white-space:nowrap;}
   .pack-avail.staged{background:#FFF8F2;}
   #modalSheet.pack-sheet{padding-top:0;padding-bottom:0;}
@@ -765,7 +772,9 @@ async function extractYardList(pdfDoc){
    Supabase table purlin_events is append-only (RLS: select + insert). The
    job's state is the events replayed in id order:
      set_done      item_key, data {done}         absolute pieces done; latest wins
-     pack_create   data {number, contents:[{key, mark, qty}]}
+     set_colour    item_key, data {colours:{blue:8, green:2}}  absolute; latest wins
+                   (older rows: data {colour} for the whole line)
+     pack_create   data {number, contents:[{key, mark, qty, colour?}]}
      pack_delete   data {number}
      session_start data {session_start}
      session_end   data {session_start, pieces, metres, kg, keys}
@@ -786,6 +795,56 @@ const PAINT_COLOURS = [
 ];
 function paintColour(key){ return PAINT_COLOURS.find(c => c.key === key) || null; }
 
+// A line's pieces can be split across colours, so one line can go into two or
+// more packs: { blue: 8, green: 2 }. Older events (one colour for the whole
+// line) replay as { blue: null }, meaning every piece not given another colour.
+// Returns [{ key, bg, accent, n }] in palette order, never more than qty.
+function colourSplit(map, qty){
+  map = map || {};
+  let left = qty;
+  const n = {};
+  PAINT_COLOURS.forEach(c => {
+    const v = map[c.key];
+    if(typeof v === 'number' && v > 0 && left > 0){ n[c.key] = Math.min(left, Math.floor(v)); left -= n[c.key]; }
+  });
+  PAINT_COLOURS.forEach(c => { if(map[c.key] === null && left > 0){ n[c.key] = left; left = 0; } });
+  return PAINT_COLOURS.filter(c => n[c.key] > 0).map(c => Object.assign({ n: n[c.key] }, c));
+}
+function splitToMap(split){ const m = {}; split.forEach(x => { m[x.key] = x.n; }); return m; }
+function splitUsed(split){ return split.reduce((t, x) => t + x.n, 0); }
+// +1 of a colour: an uncoloured piece if there is one, otherwise one taken from
+// the colour with the most, so a line painted all blue can have a couple split
+// off to green.
+function colourAddOne(map, qty, key){
+  const split = colourSplit(map, qty);
+  const m = splitToMap(split);
+  if(splitUsed(split) < qty){ m[key] = (m[key] || 0) + 1; return m; }
+  const donor = split.filter(x => x.key !== key).sort((a, b) => b.n - a.n)[0];
+  if(!donor) return m;
+  if(!--m[donor.key]) delete m[donor.key];
+  m[key] = (m[key] || 0) + 1;
+  return m;
+}
+// Add all: the uncoloured pieces go to this colour. If none are left, the whole
+// line goes to it. If the whole line is already this colour, it's cleared
+// (tap again to undo).
+function colourAll(map, qty, key){
+  const split = colourSplit(map, qty);
+  const m = splitToMap(split);
+  if(m[key] === qty) return {};
+  const used = splitUsed(split);
+  if(used < qty){ m[key] = (m[key] || 0) + qty - used; return m; }
+  return { [key]: qty };
+}
+// Row shading: equal bands per colour (half and half, thirds, quarters), with
+// a matching strip down the left edge. The counts go in the note.
+function colourBackground(split){
+  if(!split.length) return '';
+  const w = 100 / split.length;
+  const stops = prop => split.map((x, i) => x[prop] + ' ' + (i * w) + '% ' + ((i + 1) * w) + '%').join(', ');
+  return 'linear-gradient(to bottom, ' + stops('accent') + ') left top / 6px 100% no-repeat, linear-gradient(90deg, ' + stops('bg') + ')';
+}
+
 function replayEvents(events){
   const state = { done: {}, colour: {}, packs: [], sessions: [], openSession: null, prints: 0 };
   const sorted = events.slice().sort((a, b) => (a.id || 0) - (b.id || 0) ||
@@ -795,7 +854,12 @@ function replayEvents(events){
     const d = e.data || {};
     if(e.event === 'set_done' && e.item_key) state.done[e.item_key] = Math.max(0, parseInt(d.done, 10) || 0);
     else if(e.event === 'set_colour' && e.item_key){
-      if(paintColour(d.colour)) state.colour[e.item_key] = d.colour; else delete state.colour[e.item_key];
+      let m = null;
+      if(d.colours && typeof d.colours === 'object'){
+        m = {};
+        Object.keys(d.colours).forEach(k => { const v = parseInt(d.colours[k], 10); if(paintColour(k) && v > 0) m[k] = v; });
+      } else if(paintColour(d.colour)) m = { [d.colour]: null };
+      if(m && Object.keys(m).length) state.colour[e.item_key] = m; else delete state.colour[e.item_key];
     }
     else if(e.event === 'pack_create' && d.number) packsByNo[d.number] = { number: d.number, contents: d.contents || [], createdAt: e.created_at };
     else if(e.event === 'pack_delete' && d.number) delete packsByNo[d.number];
@@ -1767,46 +1831,80 @@ function itemRow(it){
   const full = d >= it.qty;
   const row = document.createElement('div');
   row.className = 'item-row' + (full ? ' done' : d ? ' part' : '');
-  const col = colourOf(it);
-  if(col){ row.style.background = col.bg; row.style.boxShadow = 'inset 6px 0 0 ' + col.accent; }
+  shadeRow(row, it);
+  // Paint mode: +1 on the left, Add all on the right (eraser: Clear).
+  const pc = paintColour(AppState.paint);
+  const erase = AppState.paint === 'erase';
+  const left = pc ? '<button class="paint-one" data-p="one" style="border-color:' + pc.accent + ';color:' + pc.accent + ';">+1</button>'
+    : erase ? '<div class="check" style="visibility:hidden;"></div>'
+    : '<div class="check">' + (full ? '&#10003;' : d ? d : '') + '</div>';
+  const isAll = pc && colourQty(it, pc.key) === it.qty;
+  const right = pc ? '<button class="paint-all' + (isAll ? ' undo' : '') + '" data-p="all" style="background:' + pc.accent + ';">' + (isAll ? 'Undo' : 'Add all') + '</button>'
+    : erase ? '<button class="paint-all undo" data-p="clear"' + (splitOf(it).length ? '' : ' disabled') + '>Clear</button>'
+    : '<button class="print-btn' + (full ? ' again' : '') + '">' + (full ? 'Reprint' : '&#128424; Print ' + (it.qty - d)) + '</button>';
   row.innerHTML =
-    '<div class="check">' + (full ? '&#10003;' : d ? d : '') + '</div>' +
+    left +
     '<div class="info">' +
       '<div class="mark"><span class="m">' + escapeHtml(it.mark) + '</span><span class="qty">&times;' + it.qty + '</span></div>' +
       '<div class="specs"><b>' + Math.round(it.length) + ' mm</b> &middot; ' + escapeHtml(profileLabel(it)) +
         (it.finish ? ' &middot; ' + escapeHtml(it.finish) : '') + (it.material && !/austruss_(purlin|siderail)/i.test(it.material) ? ' &middot; ' + escapeHtml(it.material) : '') + '</div>' +
       (it.comment ? '<span class="note">' + escapeHtml(it.comment) + '</span>' : '') +
+      colourNote(it) +
     '</div>' +
     '<div class="doneof">' + d + '/' + it.qty + '</div>' +
-    '<button class="print-btn' + (full ? ' again' : '') + '">' + (full ? 'Reprint' : '&#128424; Print ' + (it.qty - d)) + '</button>';
+    right;
+  if(AppState.paint){
+    row.querySelectorAll('[data-p]').forEach(b => b.onclick = e => { e.stopPropagation(); paintItem(it, b.dataset.p); });
+    row.onclick = () => paintItem(it, erase ? 'clear' : 'all');
+    return row;
+  }
   row.querySelector('.check').onclick = e => { e.stopPropagation(); toggleDone(it); };
   row.querySelector('.print-btn').onclick = e => {
     e.stopPropagation();
     if(full) openItemSheet(it); else printItem(it, d + 1, it.qty, true);
   };
-  row.onclick = () => { if(AppState.paint) paintItem(it); else openItemSheet(it); };
+  row.onclick = () => openItemSheet(it);
   return row;
 }
 
 document.querySelectorAll('#statusChips button').forEach(b => b.addEventListener('click', () => { AppState.statusFilter = b.dataset.status; renderItems(); }));
 
 /* Row highlighting (paint mode), like the old purlin-operator page: pick a
-   colour, then tap rows to colour them. Tap again to undo. Saved to Supabase
-   so every tablet sees the same colours. */
-function colourOf(it){ return paintColour(AppState.state && AppState.state.colour[it.key]); }
-function setColour(it, key){
-  key = paintColour(key) ? key : null;
-  if((AppState.state.colour[it.key] || null) === key) return;
-  if(key) AppState.state.colour[it.key] = key; else delete AppState.state.colour[it.key];
-  recordEvent('set_colour', it.key, { colour: key, mark: it.mark });
+   colour, then +1 or Add all on each row. Pick another colour and +1 to split
+   a line across packs. Saved to Supabase so every tablet sees the same. */
+function splitOf(it){ return colourSplit(AppState.state && AppState.state.colour[it.key], it.qty); }
+function colourOf(it){ return splitOf(it)[0] || null; }
+function colourQty(it, key){ const x = splitOf(it).find(x => x.key === key); return x ? x.n : 0; }
+function uncolouredQty(it){ return it.qty - splitUsed(splitOf(it)); }
+function setColours(it, map){
+  const clean = splitToMap(colourSplit(map, it.qty));
+  if(JSON.stringify(clean) === JSON.stringify(splitToMap(splitOf(it)))) return;
+  if(Object.keys(clean).length) AppState.state.colour[it.key] = clean; else delete AppState.state.colour[it.key];
+  recordEvent('set_colour', it.key, { colours: clean, mark: it.mark });
+}
+function shadeRow(el, it){
+  const split = splitOf(it);
+  // Through a custom property: the browser draws the bands, and the value
+  // survives jsdom's CSS parser in the tests.
+  if(split.length){ el.classList.add('shaded'); el.style.setProperty('--shade', colourBackground(split)); }
+}
+// "8/10 blue · 2/10 green" when a line is split or only part coloured.
+function colourNote(it){
+  const split = splitOf(it);
+  const un = uncolouredQty(it);
+  if(!split.length || (split.length === 1 && !un)) return '';
+  return '<span class="cnote">' + split.map(x => '<span><span class="cdot" style="background:' + x.accent + ';"></span>' + x.n + '/' + it.qty + ' ' + x.key + '</span>').join('') +
+    (un ? '<span>' + un + '/' + it.qty + ' no colour</span>' : '') + '</span>';
 }
 function setPaint(key){
   AppState.paint = key;
   document.body.classList.toggle('paint-mode', !!key);
 }
-function paintItem(it){
-  const cur = AppState.state.colour[it.key] || null;
-  setColour(it, AppState.paint === 'erase' || cur === AppState.paint ? null : AppState.paint);
+function paintItem(it, how){
+  const m = AppState.state.colour[it.key];
+  if(how === 'clear' || AppState.paint === 'erase') setColours(it, {});
+  else if(how === 'one') setColours(it, colourAddOne(m, it.qty, AppState.paint));
+  else setColours(it, colourAll(m, it.qty, AppState.paint));
   renderItems();
 }
 function renderPaintBar(){
@@ -1816,7 +1914,7 @@ function renderPaintBar(){
   el.innerHTML = '<span class="lbl">Colour</span>' +
     PAINT_COLOURS.map(c => '<button class="swatch' + (p === c.key ? ' active' : '') + '" data-c="' + c.key + '" title="' + c.key + '" style="background:' + c.accent + ';"></button>').join('') +
     '<button class="swatch eraser' + (p === 'erase' ? ' active' : '') + '" data-c="erase" title="Eraser">&#10005;</button>' +
-    '<span class="hint">' + (p ? (p === 'erase' ? 'Tap rows to clear' : 'Tap rows') : 'Pick a colour, then tap rows') + '</span>' +
+    '<span class="hint">' + (p ? (p === 'erase' ? 'Tap rows to clear' : '+1 or Add all') : 'Pick a colour, then tap rows') + '</span>' +
     '<span class="grow"></span>' +
     (p ? '<button class="clear" data-c="done">Done</button>' : '') +
     (any ? '<button class="clear" data-c="clear">Clear all</button>' : '');
@@ -1824,14 +1922,14 @@ function renderPaintBar(){
     const c = b.dataset.c;
     if(c === 'clear') return clearAllColours();
     setPaint(c === 'done' || AppState.paint === c ? null : c);
-    renderPaintBar();
+    renderItems(); // rows swap Print for +1 / Add all
   });
 }
 function clearAllColours(){
   const coloured = AppState.yard.items.filter(it => colourOf(it));
   if(!coloured.length) return;
   confirmSheet('Clear all colours?', 'Removes the colour from all ' + coloured.length + ' coloured line' + (coloured.length === 1 ? '' : 's') + ' in this job, on every tablet.',
-    'Clear all', () => { coloured.forEach(it => setColour(it, null)); setPaint(null); renderItems(); toast('Colours cleared', 'ok'); }, true);
+    'Clear all', () => { coloured.forEach(it => setColours(it, {})); setPaint(null); renderItems(); toast('Colours cleared', 'ok'); }, true);
 }
 
 function setDone(it, n){
@@ -1905,11 +2003,13 @@ function openItemSheet(it){
     '</div><button class="btn" style="margin-top:12px;" data-a="print"></button></div>' +
     '<div class="sheet-section"><div class="lbl">Colour</div><div class="sheet-line" id="sColours" style="flex-wrap:wrap;">' +
       PAINT_COLOURS.map(c => '<button class="swatch" data-col="' + c.key + '" title="' + c.key + '" style="background:' + c.accent + ';"></button>').join('') +
-      '<button class="swatch eraser" data-col="" title="No colour">&#10005;</button></div></div>' +
+      '<button class="swatch eraser" data-col="" title="No colour">&#10005;</button></div><div id="sColNote"></div></div>' +
     '<div class="btn-row" style="margin-top:6px;"><button class="btn outline" data-a="close">Close</button><button class="btn secondary" data-a="save">Save done</button></div>');
   const paint = () => {
-    const cur = AppState.state.colour[it.key] || '';
+    const split = splitOf(it);
+    const cur = !split.length ? '' : split.length === 1 && split[0].n === it.qty ? split[0].key : null;
     sheet.querySelectorAll('[data-col]').forEach(b => b.classList.toggle('active', b.dataset.col === cur));
+    sheet.querySelector('#sColNote').innerHTML = colourNote(it);
     sheet.querySelector('#sDone').textContent = done;
     sheet.querySelector('#sFrom').textContent = from;
     sheet.querySelector('#sTo').textContent = to;
@@ -1925,7 +2025,7 @@ function openItemSheet(it){
   on('f+', () => { from = Math.min(to, from + 1); });
   on('t-', () => { to = Math.max(from, to - 1); });
   on('t+', () => { to = Math.min(it.qty, to + 1); });
-  sheet.querySelectorAll('[data-col]').forEach(b => b.onclick = () => { setColour(it, b.dataset.col || null); paint(); renderItems(); });
+  sheet.querySelectorAll('[data-col]').forEach(b => b.onclick = () => { setColours(it, b.dataset.col ? { [b.dataset.col]: it.qty } : {}); paint(); renderItems(); });
   sheet.querySelector('[data-a=close]').onclick = closeSheet;
   sheet.querySelector('[data-a=save]').onclick = () => { setDone(it, done); closeSheet(); renderItems(); };
   sheet.querySelector('[data-a=print]').onclick = () => {
@@ -2008,6 +2108,14 @@ function placePacksPanel(){
 if(wideQuery.addEventListener) wideQuery.addEventListener('change', placePacksPanel);
 else if(wideQuery.addListener) wideQuery.addListener(placePacksPanel);
 
+// The colour a pack line went in as (saved with the pack), else the line's
+// colour if it has only one.
+function packItemColour(c){
+  if(c.colour) return paintColour(c.colour);
+  const it = AppState.yard.items.find(i => i.key === c.key);
+  const split = it ? splitOf(it) : [];
+  return split.length === 1 ? split[0] : null;
+}
 function unpackedOf(it){ return it.qty - packedQty(AppState.state.packs, it.key); }
 
 function renderPacks(){
@@ -2023,14 +2131,20 @@ function renderPacks(){
   list.innerHTML = packs.length ? '' : '<p class="sub" style="margin:0;">No packs yet. Colour the lines that go together, then tap New pack.</p>';
   packs.forEach(p => {
     const pcs = p.contents.reduce((s, c) => s + c.qty, 0);
-    const cols = [...new Set(p.contents.map(c => AppState.state.colour[c.key]).filter(paintColour))].map(paintColour);
+    const cols = PAINT_COLOURS.filter(c => p.contents.some(x => packItemColour(x) === c));
     const div = document.createElement('div');
     div.className = 'pack-card';
-    if(cols.length === 1) div.style.boxShadow = 'inset 6px 0 0 ' + cols[0].accent;
+    if(cols.length){
+      div.classList.add('shaded');
+      div.style.setProperty('--shade', 'linear-gradient(to bottom, ' + cols.map((c, i) => c.accent + ' ' + (i * 100 / cols.length) + '% ' + ((i + 1) * 100 / cols.length) + '%').join(', ') + ') left top / 6px 100% no-repeat, var(--bg)');
+    }
     div.innerHTML = '<div class="info"><div class="t">Pack ' + p.number + '</div><div class="s">' + pcs + ' pcs &middot; approx ' +
       Math.round(packKg(p)) + ' kg' + (p.createdAt ? ' &middot; ' + escapeHtml(formatDate(p.createdAt) + ' ' + formatTime(p.createdAt)) : '') + '</div>' +
-      '<div class="c">' + p.contents.map(c => { const col = paintColour(AppState.state.colour[c.key]);
-        return '<span class="pc">' + (col ? '<span class="cdot" style="background:' + col.accent + ';"></span>' : '') + escapeHtml(c.mark) + ' &times;' + c.qty + '</span>'; }).join(' ') + '</div></div>' +
+      '<div class="c">' + p.contents.map(c => { const col = packItemColour(c);
+        const it = AppState.yard.items.find(i => i.key === c.key);
+        // Part of a line: "R116 ×2 of 10", so a couple added to someone else's pack stand out.
+        const of = it && c.qty < it.qty ? ' <span class="of">of ' + it.qty + '</span>' : '';
+        return '<span class="pc">' + (col ? '<span class="cdot" style="background:' + col.accent + ';"></span>' : '') + escapeHtml(c.mark) + ' &times;' + c.qty + of + '</span>'; }).join(' ') + '</div></div>' +
       '<div class="acts"><button class="pr" data-a="print">Print</button><button data-a="del">Delete</button></div>';
     div.querySelector('[data-a=print]').onclick = () => printPack(p);
     div.querySelector('[data-a=del]').onclick = () => confirmSheet('Delete pack ' + p.number + '?', 'Its pieces go back to not packed. The label already printed should be thrown away.',
@@ -2050,7 +2164,7 @@ function openPackSheet(){
   const items = AppState.yard.items;
   const staged = {};
   const pool = () => items.filter(it => unpackedOf(it) > 0);
-  const present = PAINT_COLOURS.filter(c => pool().some(it => AppState.state.colour[it.key] === c.key));
+  const present = PAINT_COLOURS.filter(c => pool().some(it => colourQty(it, c.key) > 0));
   let cf = 'all';
   if(AppState.paint && present.some(c => c.key === AppState.paint)) cf = AppState.paint;
   else if(present.length === 1) cf = present[0].key;
@@ -2063,10 +2177,13 @@ function openPackSheet(){
     '<div class="ps-foot"><div class="ps-in" id="psIn"></div>' +
     '<div class="btn-row"><button class="btn outline" data-a="cancel">Cancel</button><button class="btn" data-a="create"></button></div></div>');
   sheet.classList.add('pack-sheet');
-  const shown = () => pool().filter(it => cf === 'all' || (cf === 'none' ? !colourOf(it) : AppState.state.colour[it.key] === cf));
+  const shown = () => pool().filter(it => cf === 'all' || (cf === 'none' ? uncolouredQty(it) > 0 : colourQty(it, cf) > 0));
+  // How many of a line "All" adds: that colour's pieces under a colour
+  // filter, otherwise everything not yet packed.
+  const target = it => Math.min(unpackedOf(it), cf === 'all' ? it.qty : cf === 'none' ? uncolouredQty(it) : colourQty(it, cf));
   const paint = () => {
     const pl = pool();
-    const none = pl.filter(it => !colourOf(it)).length;
+    const none = pl.filter(it => uncolouredQty(it) > 0).length;
     const chip = (key, label, n, col) => {
       const on = cf === key;
       const style = col ? 'border-color:' + col.accent + ';' + (on ? 'background:' + col.accent + ';color:#fff;' : 'color:' + col.accent + ';') : '';
@@ -2075,28 +2192,30 @@ function openPackSheet(){
     };
     const sh = shown();
     sheet.querySelector('#psChips').innerHTML = chip('all', 'All', pl.length) +
-      PAINT_COLOURS.filter(c => pl.some(it => AppState.state.colour[it.key] === c.key))
-        .map(c => chip(c.key, c.key, pl.filter(it => AppState.state.colour[it.key] === c.key).length, c)).join('') +
+      PAINT_COLOURS.filter(c => pl.some(it => colourQty(it, c.key) > 0))
+        .map(c => chip(c.key, c.key, pl.filter(it => colourQty(it, c.key) > 0).length, c)).join('') +
       (none && none < pl.length ? chip('none', 'No colour', none) : '') +
-      (sh.some(it => (staged[it.key] || 0) < unpackedOf(it)) ? '<button class="addall" data-a="addall">Add all shown</button>' : '');
+      (sh.some(it => (staged[it.key] || 0) < target(it)) ? '<button class="addall" data-a="addall">Add all shown</button>' : '');
     sheet.querySelectorAll('#psChips [data-cf]').forEach(b => b.onclick = () => { cf = b.dataset.cf; paint(); });
     const aa = sheet.querySelector('[data-a=addall]');
-    if(aa) aa.onclick = () => { sh.forEach(it => { staged[it.key] = unpackedOf(it); }); paint(); };
+    if(aa) aa.onclick = () => { sh.forEach(it => { staged[it.key] = Math.max(staged[it.key] || 0, target(it)); }); paint(); };
 
     const listEl = sheet.querySelector('#psList');
     listEl.innerHTML = sh.length ? '' : '<p class="sub" style="margin:12px 0;">' + (pl.length ? 'Nothing unpacked in this colour.' : 'Every piece is in a pack.') + '</p>';
     sh.forEach(it => {
       const st = staged[it.key] || 0, left = unpackedOf(it) - st;
-      const col = colourOf(it);
+      const dots = (paintColour(cf) ? [paintColour(cf)] : splitOf(it)).map(c => '<span class="cdot" style="background:' + c.accent + ';"></span>').join('');
       const div = document.createElement('div');
       div.className = 'pack-avail' + (st ? ' staged' : '');
-      div.innerHTML = '<div class="info"><div class="m">' + (col ? '<span class="cdot" style="background:' + col.accent + ';"></span>' : '') + escapeHtml(it.mark) + '</div>' +
-        '<div class="s">' + Math.round(it.length) + ' mm &middot; ' + escapeHtml(profileLabel(it)) + ' &middot; ' + unpackedOf(it) + ' not packed &middot; ' + doneOf(it) + '/' + it.qty + ' done</div></div>' +
+      div.innerHTML = '<div class="info"><div class="m">' + dots + escapeHtml(it.mark) + '</div>' +
+        '<div class="s">' + Math.round(it.length) + ' mm &middot; ' + escapeHtml(profileLabel(it)) + ' &middot; ' + unpackedOf(it) + ' not packed &middot; ' + doneOf(it) + '/' + it.qty + ' done</div>' +
+        colourNote(it) + '</div>' +
         '<div class="stepper"><button data-a="-">&minus;</button><span class="v">' + st + '</span><button data-a="+">+</button>' +
         '<button class="all" data-a="all">All</button></div>';
       div.querySelector('[data-a="-"]').onclick = () => { if(st > 1) staged[it.key] = st - 1; else delete staged[it.key]; paint(); };
       div.querySelector('[data-a="+"]').onclick = () => { if(left > 0){ staged[it.key] = st + 1; paint(); } };
-      div.querySelector('[data-a=all]').onclick = () => { staged[it.key] = st + left; paint(); };
+      // All: this colour's pieces first; tap again for the rest of the line.
+      div.querySelector('[data-a=all]').onclick = () => { staged[it.key] = st < target(it) ? target(it) : st + left; paint(); };
       listEl.appendChild(div);
     });
 
@@ -2113,7 +2232,12 @@ function openPackSheet(){
   };
   sheet.querySelector('[data-a=cancel]').onclick = closeSheet;
   sheet.querySelector('[data-a=create]').onclick = async () => {
-    const contents = items.filter(it => staged[it.key]).map(it => ({ key: it.key, mark: it.mark, qty: staged[it.key] }));
+    const contents = items.filter(it => staged[it.key]).map(it => {
+      const c = { key: it.key, mark: it.mark, qty: staged[it.key] };
+      const col = paintColour(cf) && colourQty(it, cf) ? cf : (splitOf(it).length === 1 ? splitOf(it)[0].key : null);
+      if(col) c.colour = col;
+      return c;
+    });
     if(!contents.length) return;
     closeSheet();
     const row = recordEvent('pack_create', null, { number, contents });
