@@ -1383,7 +1383,10 @@ function setActiveTab(tab){
 function setJobTabsEnabled(on){
   document.querySelectorAll('#tabbar button[data-tab=items], #tabbar button[data-tab=packs]').forEach(b => { b.disabled = !on; });
 }
+// The tab last shown, so Back from Settings returns to it.
+let currentTab = 'jobs';
 function goTab(tab){
+  currentTab = tab;
   if(tab === 'jobs'){ showScreen('screen-jobs'); renderJobList(); }
   else if(tab === 'items'){ showScreen('screen-items'); renderItems(); }
   else if(tab === 'packs'){ showScreen('screen-packs'); renderPacks(); }
@@ -1391,10 +1394,30 @@ function goTab(tab){
   setActiveTab(tab);
 }
 document.querySelectorAll('#tabbar button').forEach(btn => btn.addEventListener('click', () => goTab(btn.dataset.tab)));
-document.getElementById('btnBack').addEventListener('click', () => {
-  setTabbarVisible(Store.isConfigured());
-  goTab('jobs');
-});
+// Back goes one step: Settings returns to the screen you came from, Packs
+// (portrait) to Items, Items to Jobs. It used to always jump to Jobs.
+function onScreen(id){ return document.getElementById(id).classList.contains('active'); }
+function goBack(){
+  if(document.getElementById('modalOverlay').classList.contains('show')){ closeSheet(); return true; }
+  if(onScreen('screen-setup') && !Store.isConfigured()) return false;
+  if(onScreen('screen-settings') || onScreen('screen-setup')){
+    setTabbarVisible(Store.isConfigured());
+    goTab(currentTab === 'jobs' || AppState.yard ? currentTab : 'jobs');
+  }
+  else if(onScreen('screen-packs')) goTab('items');
+  else if(onScreen('screen-items')) goTab('jobs');
+  else return false;
+  return true;
+}
+document.getElementById('btnBack').addEventListener('click', goBack);
+// Android's back gesture does the same instead of closing the app. One spare
+// history entry is kept; on the job list it's let go so back leaves as usual.
+if(window.history && history.pushState){
+  history.pushState({ pq: 1 }, '');
+  window.addEventListener('popstate', () => {
+    if(goBack()) history.pushState({ pq: 1 }, '');
+  });
+}
 document.getElementById('btnSettings').addEventListener('click', () => {
   document.getElementById('workerUrlStatus').textContent = Store.getWorkerUrl() || 'Not set';
   document.getElementById('appKeyStatus').textContent = Store.getAppKey() ? 'Saved on this tablet' : 'Not set';

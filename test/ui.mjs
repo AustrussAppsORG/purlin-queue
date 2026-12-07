@@ -195,6 +195,24 @@ click($('#btnNewPack'));
 check(!avail().some(r => r.querySelector('.m').textContent === 'R102'), 'fully packed R102 leaves the pack sheet');
 click($('#modalSheet [data-a=cancel]'));
 
+console.log('Back button');
+click($('#tabbar button[data-tab=items]'));
+click($('#btnSettings'));
+check($('#screen-settings').classList.contains('active'), 'settings open');
+click($('#btnBack'));
+check($('#screen-items').classList.contains('active'), 'Back from Settings returns to Items, not Jobs');
+click($('#tabbar button[data-tab=packs]'));
+click($('#btnBack'));
+check($('#screen-items').classList.contains('active'), 'Back from Packs goes to Items');
+click($('#btnBack'));
+check($('#screen-jobs').classList.contains('active'), 'Back from Items goes to Jobs');
+click($('#tabbar button[data-tab=items]'));
+click($('.item-row'));
+window.dispatchEvent(new window.PopStateEvent('popstate'));
+check(!$('#modalOverlay').classList.contains('show') && $('#screen-items').classList.contains('active'), 'Android back closes an open sheet first');
+window.dispatchEvent(new window.PopStateEvent('popstate'));
+check($('#screen-jobs').classList.contains('active'), 'Android back steps back like the arrow');
+
 console.log('Sessions');
 click($('#tabbar button[data-tab=items]'));
 click($('#btnStartJob'));
