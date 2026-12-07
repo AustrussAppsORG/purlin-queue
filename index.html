@@ -2739,9 +2739,9 @@ var qrcode = function() {
         <div class="filter-row">
         <div class="chip-row" id="profileChips"></div>
         <div class="chip-row" id="statusChips">
-          <button data-status="todo" class="active">To do</button>
+          <button data-status="all" class="active">All</button>
+          <button data-status="todo">To do</button>
           <button data-status="done">Done</button>
-          <button data-status="all">All</button>
         </div>
         </div>
         <div class="paint-bar" id="paintBar"></div>
@@ -2871,7 +2871,7 @@ var qrcode = function() {
    CONFIG
    ========================================================================= */
 // Shown in Settings, to check which version a tablet has loaded.
-const APP_VERSION = '2026-12-08b';
+const APP_VERSION = '2026-12-08c';
 
 const CONFIG = {
   // "Purlin - Work Orders" report: every Purlins work order on the Work Order
@@ -3164,6 +3164,51 @@ function colourAll(map, qty, key){
   if(used < qty){ m[key] = (m[key] || 0) + qty - used; return m; }
   return { [key]: qty };
 }
+/* Colour means done. Every piece made is in a colour (the pack it's going
+   in), or 'plain' when it was made with no colour picked. state.done[key] is
+   how many are made; state.colour[key] says how many of those are in which
+   colour, never more than are made. The helpers below return the new
+   { colours, done } for a line; the app writes both. */
+const PLAIN = { key: 'plain', label: 'done', bg: '#E8E5E1', accent: '#8A847D' };
+const TODO_BAND = { key: 'todo', label: 'to do', bg: '#FFFFFF', accent: '#FFFFFF' };
+// The bands for a line: its colours, plain made pieces, then the ones not
+// made yet (only when asked, for the row shading).
+function piecesSplit(map, done, qty){
+  const split = colourSplit(map, done);
+  const plain = done - splitUsed(split);
+  if(plain > 0) split.push(Object.assign({ n: plain }, PLAIN));
+  if(qty && qty > done && split.length) split.push(Object.assign({ n: qty - done }, TODO_BAND));
+  return split;
+}
+function cappedMap(map, done){ return splitToMap(colourSplit(map, done)); }
+// +1: one more piece made, in this colour. If every piece is made, one moves
+// to this colour instead (a plain one first, else from the colour with the
+// most), so a line can be split between packs.
+function piecesAddOne(map, done, qty, key){
+  const m = cappedMap(map, done);
+  if(done < qty){ m[key] = (m[key] || 0) + 1; return { colours: m, done: done + 1 }; }
+  if(splitUsed(colourSplit(m, done)) < done){ m[key] = (m[key] || 0) + 1; return { colours: m, done }; }
+  return { colours: colourAddOne(m, qty, key), done };
+}
+// The rest: every piece not made yet, and any plain ones, are made in this
+// colour. Already all this colour: the colour comes off (they stay made).
+// All in other colours: the whole line moves to this one.
+function piecesAddAll(map, done, qty, key){
+  const m = cappedMap(map, done);
+  if(m[key] === qty){ delete m[key]; return { colours: m, done }; }
+  const add = qty - splitUsed(colourSplit(m, done));
+  if(add > 0 && (done < qty || splitUsed(colourSplit(m, done)) < done)){ m[key] = (m[key] || 0) + add; return { colours: m, done: qty }; }
+  return { colours: { [key]: qty }, done: qty };
+}
+// Made up to n (printing labels from..to), the new ones in this colour, or
+// plain with no colour.
+function piecesDoneTo(map, done, n, key){
+  const m = cappedMap(map, done);
+  if(n <= done) return { colours: m, done };
+  if(key) m[key] = (m[key] || 0) + n - done;
+  return { colours: m, done: n };
+}
+
 // Row shading: equal bands per colour across the row (half and half, thirds,
 // quarters) split on a slant, with a matching strip down the left edge. The
 // counts go in the note.
@@ -3461,7 +3506,7 @@ const AppState = {
   pdf: null,          // the yard list PDF (pdf.js document), for the viewer
   state: null,        // replayed progress
   profileFilter: null,
-  statusFilter: 'todo',
+  statusFilter: 'all',
   paint: null         // active paint colour key, 'erase', or null
 };
 
@@ -4083,7 +4128,7 @@ async function openJob(job){
   AppState.state = null;
   AppState.profileFilter = null;
   setPaint(null);
-  AppState.statusFilter = 'todo';
+  AppState.statusFilter = 'all';
   setJobHeader();
   setTabbarVisible(true);
   setJobTabsEnabled(false);
@@ -4236,7 +4281,8 @@ function renderItems(){
   renderPacks();
   const left = shown.reduce((s, it) => s + (it.qty - doneOf(it)), 0);
   const btn = document.getElementById('btnPrintShown');
-  btn.textContent = left ? 'Print all shown (' + left + ' label' + (left === 1 ? '' : 's') + ') & mark done' : 'Nothing left to print here';
+  const pc = paintColour(AppState.paint);
+  btn.textContent = left ? 'Print all shown (' + left + ' label' + (left === 1 ? '' : 's') + ') & mark done' + (pc ? ' in ' + pc.key : '') : 'Nothing left to print here';
   btn.disabled = !left;
 }
 
@@ -4252,9 +4298,13 @@ function itemRow(it){
   const left = pc ? '<button class="paint-one" data-p="one" style="border-color:' + pc.accent + ';color:' + pc.accent + ';">+1</button>'
     : erase ? '<div class="check" style="visibility:hidden;"></div>'
     : '<div class="check">' + (full ? '&#10003;' : d ? d : '') + '</div>';
+  // With a colour picked: Print makes the rest in that colour; once they're
+  // all made, Add all moves them into it (Undo takes it off again).
   const isAll = pc && colourQty(it, pc.key) === it.qty;
-  const right = pc ? '<button class="paint-all' + (isAll ? ' undo' : '') + '" data-p="all" style="background:' + pc.accent + ';">' + (isAll ? 'Undo' : 'Add all') + '</button>'
-    : erase ? '<button class="paint-all undo" data-p="clear"' + (splitOf(it).length ? '' : ' disabled') + '>Clear</button>'
+  const right = pc ? (full
+      ? '<button class="paint-all' + (isAll ? ' undo' : '') + '" data-p="all" style="background:' + pc.accent + ';">' + (isAll ? 'Undo' : 'Add all') + '</button>'
+      : '<button class="paint-all" data-p="print" style="background:' + pc.accent + ';">&#128424; Print ' + (it.qty - d) + '</button>')
+    : erase ? '<button class="paint-all undo" data-p="clear"' + (coloursOf(it).length ? '' : ' disabled') + '>Clear</button>'
     : '<button class="print-btn' + (full ? ' again' : '') + '">' + (full ? 'Reprint' : '&#128424; Print ' + (it.qty - d)) + '</button>';
   row.innerHTML =
     left +
@@ -4268,7 +4318,11 @@ function itemRow(it){
     '<div class="doneof">' + d + '/' + it.qty + '</div>' +
     right;
   if(AppState.paint){
-    row.querySelectorAll('[data-p]').forEach(b => b.onclick = e => { e.stopPropagation(); paintItem(it, b.dataset.p); });
+    row.querySelectorAll('[data-p]').forEach(b => b.onclick = e => {
+      e.stopPropagation();
+      if(b.dataset.p === 'print') printItem(it, d + 1, it.qty, true, pc.key);
+      else paintItem(it, b.dataset.p);
+    });
     row.onclick = () => paintItem(it, erase ? 'clear' : 'all');
     return row;
   }
@@ -4286,39 +4340,47 @@ document.querySelectorAll('#statusChips button').forEach(b => b.addEventListener
 /* Row highlighting (paint mode), like the old purlin-operator page: pick a
    colour, then +1 or Add all on each row. Pick another colour and +1 to split
    a line across packs. Saved to Supabase so every tablet sees the same. */
-function splitOf(it){ return colourSplit(AppState.state && AppState.state.colour[it.key], it.qty); }
-function colourOf(it){ return splitOf(it)[0] || null; }
-function colourQty(it, key){ const x = splitOf(it).find(x => x.key === key); return x ? x.n : 0; }
-function uncolouredQty(it){ return it.qty - splitUsed(splitOf(it)); }
+// The line's bands: colours, then plain made pieces (not the to-do band).
+function splitOf(it){ return piecesSplit(AppState.state && AppState.state.colour[it.key], doneOf(it)); }
+function coloursOf(it){ return splitOf(it).filter(x => x.key !== 'plain'); }
+function colourOf(it){ return coloursOf(it)[0] || null; }
+function colourQty(it, key){ const x = coloursOf(it).find(x => x.key === key); return x ? x.n : 0; }
+// Pieces not in a colour: plain made ones and the ones not made yet.
+function uncolouredQty(it){ return it.qty - splitUsed(coloursOf(it)); }
 function setColours(it, map){
-  const clean = splitToMap(colourSplit(map, it.qty));
-  if(JSON.stringify(clean) === JSON.stringify(splitToMap(splitOf(it)))) return;
+  const clean = cappedMap(map, doneOf(it));
+  if(JSON.stringify(clean) === JSON.stringify(splitToMap(coloursOf(it)))) return;
   if(Object.keys(clean).length) AppState.state.colour[it.key] = clean; else delete AppState.state.colour[it.key];
   recordEvent('set_colour', it.key, { colours: clean, mark: it.mark });
 }
+function setPieces(it, r){
+  setDone(it, r.done);
+  setColours(it, r.colours);
+}
 function shadeRow(el, it){
-  const split = splitOf(it);
+  const split = piecesSplit(AppState.state && AppState.state.colour[it.key], doneOf(it), it.qty);
   // Through a custom property: the browser draws the bands, and the value
   // survives jsdom's CSS parser in the tests.
   if(split.length){ el.classList.add('shaded'); el.style.setProperty('--shade', colourBackground(split)); }
 }
-// "8/10 blue · 2/10 green" when a line is split or only part coloured.
+// "10/12 blue · 2/12 green", with plain and to-do pieces, once a line has a
+// colour and more than one band.
 function colourNote(it){
-  const split = splitOf(it);
-  const un = uncolouredQty(it);
-  if(!split.length || (split.length === 1 && !un)) return '';
-  return '<span class="cnote">' + split.map(x => '<span><span class="cdot" style="background:' + x.accent + ';"></span>' + x.n + '/' + it.qty + ' ' + x.key + '</span>').join('') +
-    (un ? '<span>' + un + '/' + it.qty + ' no colour</span>' : '') + '</span>';
+  const split = piecesSplit(AppState.state && AppState.state.colour[it.key], doneOf(it), it.qty);
+  if(!split.some(x => x.key !== 'plain' && x.key !== 'todo') || split.length < 2) return '';
+  return '<span class="cnote">' + split.map(x => '<span>' + (x.key === 'todo' ? '' : '<span class="cdot" style="background:' + x.accent + ';"></span>') +
+    x.n + '/' + it.qty + ' ' + (x.label || x.key) + '</span>').join('') + '</span>';
 }
 function setPaint(key){
   AppState.paint = key;
   document.body.classList.toggle('paint-mode', !!key);
 }
 function paintItem(it, how){
-  const m = AppState.state.colour[it.key];
+  const m = AppState.state.colour[it.key], d = doneOf(it);
+  // The eraser takes the colour off; the pieces stay made.
   if(how === 'clear' || AppState.paint === 'erase') setColours(it, {});
-  else if(how === 'one') setColours(it, colourAddOne(m, it.qty, AppState.paint));
-  else setColours(it, colourAll(m, it.qty, AppState.paint));
+  else if(how === 'one') setPieces(it, piecesAddOne(m, d, it.qty, AppState.paint));
+  else setPieces(it, piecesAddAll(m, d, it.qty, AppState.paint));
   renderItems();
 }
 function renderPaintBar(){
@@ -4328,7 +4390,7 @@ function renderPaintBar(){
   el.innerHTML = '<span class="lbl">Colour</span>' +
     PAINT_COLOURS.map(c => '<button class="swatch' + (p === c.key ? ' active' : '') + '" data-c="' + c.key + '" title="' + c.key + '" style="background:' + c.accent + ';"></button>').join('') +
     '<button class="swatch eraser' + (p === 'erase' ? ' active' : '') + '" data-c="erase" title="Eraser">&#10005;</button>' +
-    '<span class="hint">' + (p ? (p === 'erase' ? 'Tap rows to clear' : '+1 or Add all') : 'Pick a colour, then tap rows') + '</span>' +
+    '<span class="hint">' + (p ? (p === 'erase' ? 'Tap rows to take the colour off' : '+1, Print or tap a row') : 'Pick the colour you are making') + '</span>' +
     '<span class="grow"></span>' +
     (p ? '<button class="clear" data-c="done">Done</button>' : '') +
     (any ? '<button class="clear" data-c="clear">Clear all</button>' : '');
@@ -4342,7 +4404,7 @@ function renderPaintBar(){
 function clearAllColours(){
   const coloured = AppState.yard.items.filter(it => colourOf(it));
   if(!coloured.length) return;
-  confirmSheet('Clear all colours?', 'Removes the colour from all ' + coloured.length + ' coloured line' + (coloured.length === 1 ? '' : 's') + ' in this job, on every tablet.',
+  confirmSheet('Clear all colours?', 'Takes the colour off all ' + coloured.length + ' coloured line' + (coloured.length === 1 ? '' : 's') + ' in this job, on every tablet. The pieces stay done.',
     'Clear all', () => { coloured.forEach(it => setColours(it, {})); setPaint(null); renderItems(); toast('Colours cleared', 'ok'); }, true);
 }
 
@@ -4351,6 +4413,8 @@ function setDone(it, n){
   if(n === doneOf(it)) return;
   AppState.state.done[it.key] = n;
   recordEvent('set_done', it.key, { done: n, mark: it.mark, qty: it.qty });
+  // Fewer made than coloured: the colours shrink to fit.
+  if(AppState.state.colour[it.key]) setColours(it, AppState.state.colour[it.key]);
 }
 function toggleDone(it){
   setDone(it, doneOf(it) >= it.qty ? 0 : it.qty);
@@ -4377,7 +4441,7 @@ function pieceParams(it, n){
 
 // Prints labels from..to (1-based piece numbers) for one line. markDone: the
 // line is marked done up to `to` once the labels are sent.
-async function printItem(it, from, to, markDone){
+async function printItem(it, from, to, markDone, colour){
   const cfg = Store.getLabelCfg();
   const nums = [];
   for(let n = from; n <= to; n++) nums.push(n);
@@ -4386,7 +4450,7 @@ async function printItem(it, from, to, markDone){
   const ok = await printLabels(zpl, () => nums.map(n => pieceLabelHtml(pieceParams(it, n))).join(''));
   if(!ok) return;
   recordEvent('print', it.key, { kind: 'piece', labels: nums.length, from, to });
-  if(markDone && to > doneOf(it)) setDone(it, to);
+  if(markDone && to > doneOf(it)) setPieces(it, piecesDoneTo(AppState.state.colour[it.key], doneOf(it), to, paintColour(colour) ? colour : null));
   renderItems();
   toast('Printed ' + nums.length + ' label' + (nums.length === 1 ? '' : 's') + ' for ' + it.mark, 'ok');
 }
@@ -4402,9 +4466,10 @@ document.getElementById('btnPrintShown').addEventListener('click', () => {
       shown.forEach(it => { for(let n = doneOf(it) + 1; n <= it.qty; n++){ zpl.push(pieceLabelZpl(pieceParams(it, n), cfg)); html.push(() => pieceLabelHtml(pieceParams(it, n))); } });
       const ok = await printLabels(zpl.join('\n'), () => html.map(f => f()).join(''));
       if(!ok) return;
+      const col = paintColour(AppState.paint) ? AppState.paint : null;
       shown.forEach(it => {
         recordEvent('print', it.key, { kind: 'piece', labels: it.qty - doneOf(it), from: doneOf(it) + 1, to: it.qty });
-        setDone(it, it.qty);
+        setPieces(it, piecesDoneTo(AppState.state.colour[it.key], doneOf(it), it.qty, col));
       });
       renderItems();
       toast('Printed ' + labels + ' labels', 'ok');
@@ -4427,14 +4492,14 @@ function openItemSheet(it){
       '<span>From</span><div class="stepper"><button data-a="f-">&minus;</button><span class="v" id="sFrom"></span><button data-a="f+">+</button></div>' +
       '<span>to</span><div class="stepper"><button data-a="t-">&minus;</button><span class="v" id="sTo"></span><button data-a="t+">+</button></div>' +
     '</div><button class="btn" style="margin-top:12px;" data-a="print"></button></div>' +
-    '<div class="sheet-section"><div class="lbl">Colour</div><div class="sheet-line" id="sColours" style="flex-wrap:wrap;">' +
+    '<div class="sheet-section"><div class="lbl">Colour of the pieces done</div><div class="sheet-line" id="sColours" style="flex-wrap:wrap;">' +
       PAINT_COLOURS.map(c => '<button class="swatch" data-col="' + c.key + '" title="' + c.key + '" style="background:' + c.accent + ';"></button>').join('') +
       '<button class="swatch eraser" data-col="" title="No colour">&#10005;</button></div><div id="sColNote"></div></div>' +
     '<button class="btn outline" style="margin-top:6px;" data-a="pdf">&#128196; Show in yard list (page ' + it.page + ')</button>' +
     '<div class="btn-row" style="margin-top:10px;"><button class="btn outline" data-a="close">Close</button><button class="btn secondary" data-a="save">Save done</button></div>');
   const paint = () => {
-    const split = splitOf(it);
-    const cur = !split.length ? '' : split.length === 1 && split[0].n === it.qty ? split[0].key : null;
+    const split = coloursOf(it);
+    const cur = !split.length ? '' : split.length === 1 && split[0].n === doneOf(it) ? split[0].key : null;
     sheet.querySelectorAll('[data-col]').forEach(b => b.classList.toggle('active', b.dataset.col === cur));
     sheet.querySelector('#sColNote').innerHTML = colourNote(it);
     sheet.querySelector('#sDone').textContent = done;
@@ -4452,7 +4517,12 @@ function openItemSheet(it){
   on('f+', () => { from = Math.min(to, from + 1); });
   on('t-', () => { to = Math.max(from, to - 1); });
   on('t+', () => { to = Math.min(it.qty, to + 1); });
-  sheet.querySelectorAll('[data-col]').forEach(b => b.onclick = () => { setColours(it, b.dataset.col ? { [b.dataset.col]: it.qty } : {}); paint(); renderItems(); });
+  sheet.querySelectorAll('[data-col]').forEach(b => b.onclick = () => {
+    setDone(it, done);
+    if(b.dataset.col && !done) toast('Mark some pieces done first: the colour is the pieces made', 'err');
+    setColours(it, b.dataset.col ? { [b.dataset.col]: it.qty } : {});
+    paint(); renderItems();
+  });
   sheet.querySelector('[data-a=close]').onclick = closeSheet;
   sheet.querySelector('[data-a=pdf]').onclick = () => { setDone(it, done); closeSheet(); renderItems(); openPdfViewer(it); };
   sheet.querySelector('[data-a=save]').onclick = () => { setDone(it, done); closeSheet(); renderItems(); };
@@ -4642,7 +4712,7 @@ else if(wideQuery.addListener) wideQuery.addListener(placePacksPanel);
 function packItemColour(c){
   if(c.colour) return paintColour(c.colour);
   const it = AppState.yard.items.find(i => i.key === c.key);
-  const split = it ? splitOf(it) : [];
+  const split = it ? coloursOf(it) : [];
   return split.length === 1 ? split[0] : null;
 }
 function unpackedOf(it){ return it.qty - packedQty(AppState.state.packs, it.key); }
@@ -4734,7 +4804,7 @@ function openPackSheet(){
     listEl.innerHTML = sh.length ? '' : '<p class="sub" style="margin:12px 0;">' + (pl.length ? 'Nothing unpacked in this colour.' : 'Every piece is in a pack.') + '</p>';
     sh.forEach(it => {
       const st = staged[it.key] || 0, left = unpackedOf(it) - st;
-      const dots = (paintColour(cf) ? [paintColour(cf)] : splitOf(it)).map(c => '<span class="cdot" style="background:' + c.accent + ';"></span>').join('');
+      const dots = (paintColour(cf) ? [paintColour(cf)] : coloursOf(it)).map(c => '<span class="cdot" style="background:' + c.accent + ';"></span>').join('');
       const div = document.createElement('div');
       div.className = 'pack-avail' + (st ? ' staged' : '');
       div.innerHTML = '<div class="info"><div class="m">' + dots + escapeHtml(it.mark) + '</div>' +
@@ -4764,7 +4834,7 @@ function openPackSheet(){
   sheet.querySelector('[data-a=create]').onclick = async () => {
     const contents = items.filter(it => staged[it.key]).map(it => {
       const c = { key: it.key, mark: it.mark, qty: staged[it.key] };
-      const col = paintColour(cf) && colourQty(it, cf) ? cf : (splitOf(it).length === 1 ? splitOf(it)[0].key : null);
+      const col = paintColour(cf) && colourQty(it, cf) ? cf : (coloursOf(it).length === 1 && uncolouredQty(it) === 0 ? coloursOf(it)[0].key : null);
       if(col) c.colour = col;
       return c;
     });
@@ -4773,11 +4843,11 @@ function openPackSheet(){
     const row = recordEvent('pack_create', null, { number, contents });
     const pack = { number, contents, createdAt: row.client_at };
     AppState.state.packs.push(pack);
-    // A packed piece has been made.
+    // A packed piece has been made, in the pack's colour.
     contents.forEach(c => {
       const it = items.find(i => i.key === c.key);
       const p = Math.min(it.qty, packedQty(AppState.state.packs, it.key));
-      if(p > doneOf(it)) setDone(it, p);
+      if(p > doneOf(it)) setPieces(it, piecesDoneTo(AppState.state.colour[it.key], doneOf(it), p, c.colour || null));
     });
     renderItems();
     renderPacks();

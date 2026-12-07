@@ -27,7 +27,7 @@ if(cut < 0) throw new Error('APP STATE banner not found in index.html; update MA
 const logic = appScript.slice(0, cut);
 const api = new Function(logic + `; return { CONFIG, groupRows, findHeaderColumns, parseYardList, parseSize, assignItemKeys,
   replayEvents, openSessionsFrom, packedQty, nextPackNumber, pieceLabelZpl, packLabelZpl, packLabelPages, testLabelZpl,
-  zplText, labelDots, fitFont, getPageItems, pieceLabelLayout, packLabelLayouts, layoutHtml, zoneText, colourSplit, colourAddOne, colourAll, colourBackground };`)();
+  zplText, labelDots, fitFont, getPageItems, pieceLabelLayout, packLabelLayouts, layoutHtml, zoneText, colourSplit, colourAddOne, colourAll, colourBackground, piecesSplit, piecesAddOne, piecesAddAll, piecesDoneTo };`)();
 
 let failures = 0, checks = 0;
 function check(cond, msg){ checks++; if(!cond){ failures++; console.log('  FAIL ' + msg); } }
@@ -197,6 +197,20 @@ eq(api.parseSize('EC250 x 2.40 BMT'), { profile: 'EC250', gauge: '2.4' }, 'parse
   m = api.colourAddOne(m, 10, 'green'); m = api.colourAddOne(m, 10, 'green');
   eq(m, { green: 2, blue: 8 }, '+1 on a fully blue line splits pieces off to green');
   eq(api.colourAddOne({ blue: 10 }, 10, 'blue'), { blue: 10 }, '+1 of the same colour on a full line does nothing');
+  // Colour means done.
+  const ps = (m, d, q) => api.piecesSplit(m, d, q).map(x => x.key + x.n).join();
+  eq(ps({ blue: 8 }, 5, 10), 'blue5,todo5', 'colours never more than the pieces made');
+  eq(ps({ blue: 3 }, 5, 10), 'blue3,plain2,todo5', 'made with no colour show as plain');
+  eq(ps({}, 0, 10), '', 'nothing made, no bands');
+  eq(api.piecesAddOne({}, 0, 10, 'blue'), { colours: { blue: 1 }, done: 1 }, '+1 makes a piece in the colour');
+  eq(api.piecesAddOne({ blue: 3 }, 5, 5, 'green'), { colours: { blue: 3, green: 1 }, done: 5 }, '+1 on a finished line takes a plain piece first');
+  eq(api.piecesAddOne({ blue: 5 }, 5, 5, 'green'), { colours: { blue: 4, green: 1 }, done: 5 }, '+1 on a finished all-blue line splits one off');
+  eq(api.piecesAddAll({}, 3, 12, 'blue'), { colours: { blue: 12 }, done: 12 }, 'Add all makes the rest, plain ones join the colour');
+  eq(api.piecesAddAll({ green: 2 }, 2, 12, 'blue'), { colours: { green: 2, blue: 10 }, done: 12 }, 'Add all leaves other colours alone');
+  eq(api.piecesAddAll({ blue: 12 }, 12, 12, 'blue'), { colours: {}, done: 12 }, 'Add all again takes the colour off, pieces stay made');
+  eq(api.piecesAddAll({ green: 12 }, 12, 12, 'blue'), { colours: { blue: 12 }, done: 12 }, 'Add all on a line all in another colour moves it');
+  eq(api.piecesDoneTo({ blue: 2 }, 2, 7, 'green'), { colours: { blue: 2, green: 5 }, done: 7 }, 'printing labels 3-7 in green');
+  eq(api.piecesDoneTo({}, 2, 7, null), { colours: {}, done: 7 }, 'printing with no colour leaves them plain');
   const bg = api.colourBackground(api.colourSplit({ blue: 8, green: 2 }, 10));
   check(bg.includes('#dcf5df 0%, #dcf5df 50%, #dce9fb 50%, #dce9fb 100%') && bg.includes('110deg'), 'two colours shade half and half');
   const bg4 = api.colourBackground(api.colourSplit({ green: 1, blue: 1, yellow: 1, red: 1 }, 4));
