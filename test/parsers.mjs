@@ -167,6 +167,15 @@ eq(api.parseSize('EC250 x 2.40 BMT'), { profile: 'EC250', gauge: '2.4' }, 'parse
   eq(s.sessions.length, 1, 'replay: sessions');
 }
 {
+  const s = api.replayEvents([
+    { id: 1, event: 'set_colour', item_key: 'R1', data: { colour: 'blue' } },
+    { id: 2, event: 'set_colour', item_key: 'R2', data: { colour: 'green' } },
+    { id: 3, event: 'set_colour', item_key: 'R2', data: { colour: null } },
+    { id: 4, event: 'set_colour', item_key: 'R3', data: { colour: 'not-a-colour' } }
+  ]);
+  eq(s.colour, { R1: 'blue' }, 'replay: colours, cleared and unknown ones dropped');
+}
+{
   const now = Date.parse('2026-12-07T10:00:00Z');
   const open = api.openSessionsFrom([
     { work_order_id: 'W-1', event: 'session_start', data: { session_start: '2026-12-07T08:00:00Z' } },

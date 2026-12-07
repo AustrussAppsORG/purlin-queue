@@ -205,6 +205,21 @@
   .chip-row button.active{background:var(--charcoal);border-color:var(--charcoal);color:#fff;}
   .chip-row button.active .c{color:#CFCAC3;}
   .chip-row button.all-done{border-color:var(--good);}
+  .filter-row{display:flex;background:var(--card);border-bottom:1px solid var(--line);}
+  .filter-row .chip-row{border-bottom:none;}
+  .filter-row #profileChips{flex:1;min-width:0;}
+  .filter-row #statusChips{flex-shrink:0;border-left:1px solid var(--line);}
+  .paint-bar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:8px 14px;background:var(--card);border-bottom:1px solid var(--line);}
+  .paint-bar .lbl{font-size:13px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;flex-shrink:0;}
+  .swatch{flex-shrink:0;width:42px;height:42px;border-radius:50%;border:3px solid transparent;box-shadow:0 0 0 1px rgba(0,0,0,.12);font-size:18px;font-weight:800;color:var(--muted);}
+  .swatch.active{border-color:var(--charcoal);transform:scale(1.12);box-shadow:0 0 0 2px #fff,0 0 0 4px var(--charcoal);}
+  .swatch.eraser{background:#fff;border:2px dashed #B9B3AB;}
+  .swatch.eraser.active{border:3px solid var(--charcoal);}
+  .paint-bar .hint{font-size:13px;color:var(--muted);font-weight:600;white-space:nowrap;flex-shrink:0;}
+  .paint-bar .grow{flex:1;}
+  .paint-bar .clear{flex-shrink:0;min-height:42px;padding:0 14px;border:2px solid var(--line);border-radius:11px;background:#fff;font-size:13px;font-weight:800;color:var(--text);}
+  body.paint-mode #itemList .item-row{cursor:crosshair;}
+  .cdot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:7px;vertical-align:middle;}
   .group-header{
     display:flex;justify-content:space-between;align-items:baseline;gap:10px;
     padding:12px 14px 8px;background:var(--bg);border-bottom:2px solid var(--orange);
@@ -260,9 +275,29 @@
   .pack-card .acts{display:flex;flex-direction:column;gap:8px;flex-shrink:0;}
   .pack-card .acts button{min-height:48px;min-width:96px;border-radius:11px;font-weight:800;font-size:14px;border:2px solid var(--line);background:#fff;}
   .pack-card .acts button.pr{background:var(--orange);border-color:var(--orange);color:#fff;}
-  #stagedBar{position:sticky;bottom:0;background:var(--charcoal);color:#fff;padding:12px 14px;display:flex;align-items:center;gap:12px;}
-  #stagedBar .txt{flex:1;font-size:14px;font-weight:700;}
-  #stagedBar .btn{width:auto;}
+  #packsPanel .pp-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;}
+  #packsPanel .pp-head .sub{font-size:13px;color:var(--muted);font-weight:700;margin-top:2px;}
+  #packsPanel .pp-head .btn{width:auto;padding:0 20px;}
+  .pack-card .c .pc{display:inline-block;margin-right:10px;white-space:nowrap;}
+  .pack-avail.staged{background:#FFF8F2;}
+  #modalSheet.pack-sheet{padding-top:0;padding-bottom:0;}
+  .pack-sheet .ps-head{position:sticky;top:0;background:#fff;padding-top:18px;z-index:1;border-bottom:1px solid var(--line);}
+  .ps-chips{display:flex;gap:8px;flex-wrap:wrap;padding-bottom:12px;}
+  .ps-chips button{min-height:46px;padding:0 14px;border:2px solid var(--line);border-radius:11px;background:#fff;font-size:14px;font-weight:800;white-space:nowrap;}
+  .ps-chips button .c{font-weight:700;color:var(--muted);margin-left:6px;}
+  .ps-chips button.active{background:var(--charcoal);border-color:var(--charcoal);color:#fff;}
+  .ps-chips button.addall{margin-left:auto;border-color:var(--charcoal);}
+  .pack-sheet .ps-foot{position:sticky;bottom:0;background:#fff;border-top:1px solid var(--line);padding:12px 0 18px;}
+  .ps-in{font-size:14px;margin-bottom:10px;}
+  .ps-in .ps-marks{color:var(--muted);font-weight:600;margin-top:2px;max-height:3em;overflow-y:auto;}
+  /* Landscape tablet: packs panel beside the list, each scrolling on its own. */
+  #packsSide{display:none;}
+  @media (min-width:1000px){
+    #screen-items.active{display:flex;height:100%;}
+    #itemsMain{flex:1;min-width:0;overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;}
+    #itemsMain #itemList{flex:1;}
+    #packsSide{display:block;width:400px;flex-shrink:0;overflow-y:auto;border-left:1px solid var(--line);background:var(--bg);padding:14px;}
+  }
 
   /* ---------- Sessions ---------- */
   .session-list{display:flex;flex-direction:column;gap:10px;max-height:60vh;overflow-y:auto;}
@@ -373,6 +408,7 @@
 
     <!-- ===================== ITEMS ===================== -->
     <div class="screen" id="screen-items">
+     <div id="itemsMain">
       <div id="itemsHeader">
         <div id="sessionBar">
           <button id="btnStartJob">Start Job</button>
@@ -385,37 +421,36 @@
           <div class="progress"><div id="progressFill"></div></div>
           <div class="sub" id="metresSummary"></div>
         </div>
+        <div class="filter-row">
         <div class="chip-row" id="profileChips"></div>
         <div class="chip-row" id="statusChips">
           <button data-status="todo" class="active">To do</button>
           <button data-status="done">Done</button>
           <button data-status="all">All</button>
         </div>
+        </div>
+        <div class="paint-bar" id="paintBar"></div>
       </div>
       <div id="itemList"></div>
       <div id="itemsFooter">
         <button class="btn" id="btnPrintShown">Print all shown</button>
       </div>
+     </div>
+     <aside id="packsSide"></aside>
     </div>
 
     <!-- ===================== PACKS ===================== -->
+    <!-- In portrait the packs panel lives here; on a landscape tablet it sits
+         beside the item list (placePacksPanel). -->
     <div class="screen" id="screen-packs">
-      <div class="pad">
-        <div class="card">
-          <h2>Build a pack</h2>
-          <p class="sub" style="margin-bottom:8px;">Tap + to add pieces, then Create pack. The pack label prints straight away.</p>
-          <div class="chip-row" id="packProfileChips" style="padding:0 0 10px;border:none;"></div>
-          <div id="packAvailList"></div>
-        </div>
-        <div class="card">
-          <h2>Packs</h2>
+      <div class="pad" id="packsScreenBody">
+        <div id="packsPanel">
+          <div class="pp-head">
+            <div><h2 style="margin:0;">Packs</h2><div class="sub" id="packsSummary"></div></div>
+            <button class="btn" id="btnNewPack">+ New pack</button>
+          </div>
           <div id="packList"></div>
         </div>
-      </div>
-      <div id="stagedBar" style="display:none;">
-        <div class="txt" id="stagedText"></div>
-        <button class="btn outline" style="color:#fff;border-color:rgba(255,255,255,.3);" id="btnClearStaged">Clear</button>
-        <button class="btn" id="btnCreatePack">Create pack</button>
       </div>
     </div>
 
@@ -494,7 +529,7 @@
   <div id="tabbar" style="display:none;">
     <button data-tab="jobs"><span class="ic">&#128203;</span>Jobs</button>
     <button data-tab="items" disabled><span class="ic">&#9989;</span>Items</button>
-    <button data-tab="packs" disabled><span class="ic">&#128230;</span>Packs</button>
+    <button data-tab="packs" id="tabPacks" disabled><span class="ic">&#128230;</span>Packs</button>
   </div>
 
 </div>
@@ -737,14 +772,31 @@ async function extractYardList(pdfDoc){
      print         data {kind, labels}            label history only
    Append-only means two tablets can't overwrite each other's rows, and the
    whole history of a job is kept. */
+// Row highlight colours, same set as the old purlin-operator page. The
+// operator paints lines to plan runs and packs; the pack builder can filter on
+// them.
+const PAINT_COLOURS = [
+  { key: 'green',  bg: '#dcf5df', accent: '#2e7d32' },
+  { key: 'blue',   bg: '#dce9fb', accent: '#1a5fb4' },
+  { key: 'yellow', bg: '#fdf3c9', accent: '#a3790a' },
+  { key: 'purple', bg: '#ecdcfb', accent: '#7b3ff2' },
+  { key: 'pink',   bg: '#fde0ec', accent: '#c2185b' },
+  { key: 'teal',   bg: '#d7f5f0', accent: '#0f766e' },
+  { key: 'red',    bg: '#fbdcdc', accent: '#c0392b' }
+];
+function paintColour(key){ return PAINT_COLOURS.find(c => c.key === key) || null; }
+
 function replayEvents(events){
-  const state = { done: {}, packs: [], sessions: [], openSession: null, prints: 0 };
+  const state = { done: {}, colour: {}, packs: [], sessions: [], openSession: null, prints: 0 };
   const sorted = events.slice().sort((a, b) => (a.id || 0) - (b.id || 0) ||
     String(a.created_at || '').localeCompare(String(b.created_at || '')));
   const packsByNo = {};
   sorted.forEach(e => {
     const d = e.data || {};
     if(e.event === 'set_done' && e.item_key) state.done[e.item_key] = Math.max(0, parseInt(d.done, 10) || 0);
+    else if(e.event === 'set_colour' && e.item_key){
+      if(paintColour(d.colour)) state.colour[e.item_key] = d.colour; else delete state.colour[e.item_key];
+    }
     else if(e.event === 'pack_create' && d.number) packsByNo[d.number] = { number: d.number, contents: d.contents || [], createdAt: e.created_at };
     else if(e.event === 'pack_delete' && d.number) delete packsByNo[d.number];
     else if(e.event === 'session_end') state.sessions.push(Object.assign({ savedAt: e.created_at }, d));
@@ -926,8 +978,7 @@ const AppState = {
   state: null,        // replayed progress
   profileFilter: null,
   statusFilter: 'todo',
-  packProfileFilter: null,
-  staged: {}          // item key -> qty, while building a pack
+  paint: null         // active paint colour key, 'erase', or null
 };
 
 /* =========================================================================
@@ -1269,7 +1320,7 @@ async function printLabels(zpl, htmlPages){
     return true;
   }catch(e){
     if(e && e.name === 'NotFoundError'){ toast('No printer picked', 'err'); return false; }
-    toast('Print failed: ' + (e.message || e) + '. Check the printer is on and close by.', 'err');
+    toast('Print failed: ' + String(e.message || e).replace(/\.+$/, '') + '. Check the printer is on and close by.', 'err');
     return false;
   }finally{
     Printer.busy = false; updatePrinterUi();
@@ -1531,8 +1582,7 @@ async function openJob(job){
   AppState.yard = null;
   AppState.state = null;
   AppState.profileFilter = null;
-  AppState.packProfileFilter = null;
-  AppState.staged = {};
+  setPaint(null);
   AppState.statusFilter = 'todo';
   setJobHeader();
   setTabbarVisible(true);
@@ -1656,6 +1706,7 @@ function renderItems(){
   chips.querySelectorAll('button').forEach(b => b.onclick = () => { AppState.profileFilter = b.dataset.p || null; renderItems(); });
   document.querySelectorAll('#statusChips button').forEach(b => b.classList.toggle('active', b.dataset.status === AppState.statusFilter));
 
+  renderPaintBar();
   const list = document.getElementById('itemList');
   const shown = filteredItems();
   if(!shown.length){
@@ -1681,6 +1732,7 @@ function renderItems(){
       g.items.forEach(it => list.appendChild(itemRow(it)));
     });
   }
+  renderPacks();
   const left = shown.reduce((s, it) => s + (it.qty - doneOf(it)), 0);
   const btn = document.getElementById('btnPrintShown');
   btn.textContent = left ? 'Print all shown (' + left + ' label' + (left === 1 ? '' : 's') + ') & mark done' : 'Nothing left to print here';
@@ -1692,6 +1744,8 @@ function itemRow(it){
   const full = d >= it.qty;
   const row = document.createElement('div');
   row.className = 'item-row' + (full ? ' done' : d ? ' part' : '');
+  const col = colourOf(it);
+  if(col){ row.style.background = col.bg; row.style.boxShadow = 'inset 6px 0 0 ' + col.accent; }
   row.innerHTML =
     '<div class="check">' + (full ? '&#10003;' : d ? d : '') + '</div>' +
     '<div class="info">' +
@@ -1707,11 +1761,55 @@ function itemRow(it){
     e.stopPropagation();
     if(full) openItemSheet(it); else printItem(it, d + 1, it.qty, true);
   };
-  row.onclick = () => openItemSheet(it);
+  row.onclick = () => { if(AppState.paint) paintItem(it); else openItemSheet(it); };
   return row;
 }
 
 document.querySelectorAll('#statusChips button').forEach(b => b.addEventListener('click', () => { AppState.statusFilter = b.dataset.status; renderItems(); }));
+
+/* Row highlighting (paint mode), like the old purlin-operator page: pick a
+   colour, then tap rows to colour them. Tap again to undo. Saved to Supabase
+   so every tablet sees the same colours. */
+function colourOf(it){ return paintColour(AppState.state && AppState.state.colour[it.key]); }
+function setColour(it, key){
+  key = paintColour(key) ? key : null;
+  if((AppState.state.colour[it.key] || null) === key) return;
+  if(key) AppState.state.colour[it.key] = key; else delete AppState.state.colour[it.key];
+  recordEvent('set_colour', it.key, { colour: key, mark: it.mark });
+}
+function setPaint(key){
+  AppState.paint = key;
+  document.body.classList.toggle('paint-mode', !!key);
+}
+function paintItem(it){
+  const cur = AppState.state.colour[it.key] || null;
+  setColour(it, AppState.paint === 'erase' || cur === AppState.paint ? null : AppState.paint);
+  renderItems();
+}
+function renderPaintBar(){
+  const el = document.getElementById('paintBar');
+  const p = AppState.paint;
+  const any = AppState.yard.items.some(it => colourOf(it));
+  el.innerHTML = '<span class="lbl">Colour</span>' +
+    PAINT_COLOURS.map(c => '<button class="swatch' + (p === c.key ? ' active' : '') + '" data-c="' + c.key + '" title="' + c.key + '" style="background:' + c.accent + ';"></button>').join('') +
+    '<button class="swatch eraser' + (p === 'erase' ? ' active' : '') + '" data-c="erase" title="Eraser">&#10005;</button>' +
+    '<span class="hint">' + (p ? (p === 'erase' ? 'Tap rows to clear' : 'Tap rows') : 'Pick a colour, then tap rows') + '</span>' +
+    '<span class="grow"></span>' +
+    (p ? '<button class="clear" data-c="done">Done</button>' : '') +
+    (any ? '<button class="clear" data-c="clear">Clear all</button>' : '');
+  el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => {
+    const c = b.dataset.c;
+    if(c === 'clear') return clearAllColours();
+    setPaint(c === 'done' || AppState.paint === c ? null : c);
+    renderPaintBar();
+  });
+}
+function clearAllColours(){
+  const coloured = AppState.yard.items.filter(it => colourOf(it));
+  if(!coloured.length) return;
+  confirmSheet('Clear all colours?', 'Removes the colour from all ' + coloured.length + ' coloured line' + (coloured.length === 1 ? '' : 's') + ' in this job, on every tablet.',
+    'Clear all', () => { coloured.forEach(it => setColour(it, null)); setPaint(null); renderItems(); toast('Colours cleared', 'ok'); }, true);
+}
 
 function setDone(it, n){
   n = Math.max(0, Math.min(it.qty, n));
@@ -1782,8 +1880,13 @@ function openItemSheet(it){
       '<span>From</span><div class="stepper"><button data-a="f-">&minus;</button><span class="v" id="sFrom"></span><button data-a="f+">+</button></div>' +
       '<span>to</span><div class="stepper"><button data-a="t-">&minus;</button><span class="v" id="sTo"></span><button data-a="t+">+</button></div>' +
     '</div><button class="btn" style="margin-top:12px;" data-a="print"></button></div>' +
+    '<div class="sheet-section"><div class="lbl">Colour</div><div class="sheet-line" id="sColours" style="flex-wrap:wrap;">' +
+      PAINT_COLOURS.map(c => '<button class="swatch" data-col="' + c.key + '" title="' + c.key + '" style="background:' + c.accent + ';"></button>').join('') +
+      '<button class="swatch eraser" data-col="" title="No colour">&#10005;</button></div></div>' +
     '<div class="btn-row" style="margin-top:6px;"><button class="btn outline" data-a="close">Close</button><button class="btn secondary" data-a="save">Save done</button></div>');
   const paint = () => {
+    const cur = AppState.state.colour[it.key] || '';
+    sheet.querySelectorAll('[data-col]').forEach(b => b.classList.toggle('active', b.dataset.col === cur));
     sheet.querySelector('#sDone').textContent = done;
     sheet.querySelector('#sFrom').textContent = from;
     sheet.querySelector('#sTo').textContent = to;
@@ -1799,6 +1902,7 @@ function openItemSheet(it){
   on('f+', () => { from = Math.min(to, from + 1); });
   on('t-', () => { to = Math.max(from, to - 1); });
   on('t+', () => { to = Math.min(it.qty, to + 1); });
+  sheet.querySelectorAll('[data-col]').forEach(b => b.onclick = () => { setColour(it, b.dataset.col || null); paint(); renderItems(); });
   sheet.querySelector('[data-a=close]').onclick = closeSheet;
   sheet.querySelector('[data-a=save]').onclick = () => { setDone(it, done); closeSheet(); renderItems(); };
   sheet.querySelector('[data-a=print]').onclick = () => {
@@ -1863,66 +1967,146 @@ document.getElementById('btnViewSessions').addEventListener('click', () => {
 
 /* =========================================================================
    PACKS
+   Packs sit beside the item list on a landscape tablet (Packs tab in
+   portrait), like the old purlin-operator page. New pack opens a sheet that
+   starts on the colour being painted, so a coloured group becomes a pack in
+   a couple of taps.
    ========================================================================= */
-function stagedTotal(){ return Object.values(AppState.staged).reduce((s, n) => s + n, 0); }
-function availableFor(it){ return it.qty - packedQty(AppState.state.packs, it.key) - (AppState.staged[it.key] || 0); }
+const wideQuery = window.matchMedia ? window.matchMedia('(min-width: 1000px)') : { matches: false };
+function isWide(){ return wideQuery.matches; }
+// One packs panel, moved between the Items side column and the Packs screen.
+function placePacksPanel(){
+  const panel = document.getElementById('packsPanel');
+  const home = document.getElementById(isWide() ? 'packsSide' : 'packsScreenBody');
+  if(panel.parentNode !== home) home.appendChild(panel);
+  document.getElementById('tabPacks').style.display = isWide() ? 'none' : '';
+  if(isWide() && document.getElementById('screen-packs').classList.contains('active')) goTab('items');
+}
+if(wideQuery.addEventListener) wideQuery.addEventListener('change', placePacksPanel);
+else if(wideQuery.addListener) wideQuery.addListener(placePacksPanel);
+
+function unpackedOf(it){ return it.qty - packedQty(AppState.state.packs, it.key); }
 
 function renderPacks(){
   if(!AppState.yard) return;
   const items = AppState.yard.items;
-  const profs = profilesOf(items);
-  const chips = document.getElementById('packProfileChips');
-  chips.style.display = profs.length > 1 ? 'flex' : 'none';
-  chips.innerHTML = '<button data-p="" class="' + (!AppState.packProfileFilter ? 'active' : '') + '">All</button>' +
-    profs.map(p => '<button data-p="' + escapeHtml(p) + '" class="' + (AppState.packProfileFilter === p ? 'active' : '') + '">' + escapeHtml(p) + '</button>').join('');
-  chips.querySelectorAll('button').forEach(b => b.onclick = () => { AppState.packProfileFilter = b.dataset.p || null; renderPacks(); });
-
-  const avail = document.getElementById('packAvailList');
-  const rows = items.filter(it => (!AppState.packProfileFilter || profileLabel(it) === AppState.packProfileFilter) &&
-    (it.qty - packedQty(AppState.state.packs, it.key) > 0));
-  avail.innerHTML = rows.length ? '' : '<p class="sub" style="margin:8px 0 0;">Every piece is in a pack.</p>';
-  rows.forEach(it => {
-    const st = AppState.staged[it.key] || 0;
-    const left = availableFor(it);
-    const div = document.createElement('div');
-    div.className = 'pack-avail';
-    div.innerHTML = '<div class="info"><div class="m">' + escapeHtml(it.mark) + '</div><div class="s">' + Math.round(it.length) + ' mm &middot; ' +
-      escapeHtml(profileLabel(it)) + ' &middot; ' + left + ' not packed &middot; ' + doneOf(it) + '/' + it.qty + ' done</div></div>' +
-      '<div class="stepper"><button data-a="-">&minus;</button><span class="v">' + st + '</span><button data-a="+">+</button>' +
-      '<button class="all" data-a="all">All</button></div>';
-    div.querySelector('[data-a="-"]').onclick = () => { AppState.staged[it.key] = Math.max(0, st - 1); if(!AppState.staged[it.key]) delete AppState.staged[it.key]; renderPacks(); };
-    div.querySelector('[data-a="+"]').onclick = () => { if(left > 0){ AppState.staged[it.key] = st + 1; renderPacks(); } };
-    div.querySelector('[data-a=all]').onclick = () => { AppState.staged[it.key] = st + left; renderPacks(); };
-    avail.appendChild(div);
-  });
-
-  const n = stagedTotal();
-  document.getElementById('stagedBar').style.display = n ? 'flex' : 'none';
-  if(n){
-    const kg = Object.entries(AppState.staged).reduce((s, [k, q]) => s + q * ((items.find(i => i.key === k) || {}).kgEach || 0), 0);
-    document.getElementById('stagedText').textContent = 'Pack ' + nextPackNumber(AppState.state.packs) + ': ' + n + ' pcs, approx ' + Math.round(kg) + ' kg';
-  }
+  const total = items.reduce((s, it) => s + it.qty, 0);
+  const packed = items.reduce((s, it) => s + Math.min(it.qty, packedQty(AppState.state.packs, it.key)), 0);
+  document.getElementById('packsSummary').textContent = packed + ' / ' + total + ' pcs packed';
+  document.getElementById('btnNewPack').disabled = packed >= total;
 
   const list = document.getElementById('packList');
   const packs = AppState.state.packs.slice().sort((a, b) => b.number - a.number);
-  list.innerHTML = packs.length ? '' : '<p class="sub" style="margin:0;">No packs yet.</p>';
+  list.innerHTML = packs.length ? '' : '<p class="sub" style="margin:0;">No packs yet. Colour the lines that go together, then tap New pack.</p>';
   packs.forEach(p => {
     const pcs = p.contents.reduce((s, c) => s + c.qty, 0);
+    const cols = [...new Set(p.contents.map(c => AppState.state.colour[c.key]).filter(paintColour))].map(paintColour);
     const div = document.createElement('div');
     div.className = 'pack-card';
+    if(cols.length === 1) div.style.boxShadow = 'inset 6px 0 0 ' + cols[0].accent;
     div.innerHTML = '<div class="info"><div class="t">Pack ' + p.number + '</div><div class="s">' + pcs + ' pcs &middot; approx ' +
       Math.round(packKg(p)) + ' kg' + (p.createdAt ? ' &middot; ' + escapeHtml(formatDate(p.createdAt) + ' ' + formatTime(p.createdAt)) : '') + '</div>' +
-      '<div class="c">' + p.contents.map(c => escapeHtml(c.mark) + ' &times;' + c.qty).join(', ') + '</div></div>' +
+      '<div class="c">' + p.contents.map(c => { const col = paintColour(AppState.state.colour[c.key]);
+        return '<span class="pc">' + (col ? '<span class="cdot" style="background:' + col.accent + ';"></span>' : '') + escapeHtml(c.mark) + ' &times;' + c.qty + '</span>'; }).join(' ') + '</div></div>' +
       '<div class="acts"><button class="pr" data-a="print">Print</button><button data-a="del">Delete</button></div>';
     div.querySelector('[data-a=print]').onclick = () => printPack(p);
     div.querySelector('[data-a=del]').onclick = () => confirmSheet('Delete pack ' + p.number + '?', 'Its pieces go back to not packed. The label already printed should be thrown away.',
       'Delete pack', () => {
         recordEvent('pack_delete', null, { number: p.number });
         AppState.state.packs = AppState.state.packs.filter(x => x.number !== p.number);
+        renderItems();
         renderPacks();
       }, true);
     list.appendChild(div);
   });
+}
+
+// New pack sheet. Colour filter starts on the colour being painted, or the
+// only colour on unpacked lines, same rule as the old page.
+function openPackSheet(){
+  const items = AppState.yard.items;
+  const staged = {};
+  const pool = () => items.filter(it => unpackedOf(it) > 0);
+  const present = PAINT_COLOURS.filter(c => pool().some(it => AppState.state.colour[it.key] === c.key));
+  let cf = 'all';
+  if(AppState.paint && present.some(c => c.key === AppState.paint)) cf = AppState.paint;
+  else if(present.length === 1) cf = present[0].key;
+  const number = nextPackNumber(AppState.state.packs);
+  const sheet = openSheet(
+    '<div class="ps-head"><h2>New pack ' + number + '</h2>' +
+    '<p class="sub" style="margin:0 0 10px;">Adding pieces to a pack also marks them done. Use the colours to narrow the list.</p>' +
+    '<div class="ps-chips" id="psChips"></div></div>' +
+    '<div id="psList"></div>' +
+    '<div class="ps-foot"><div class="ps-in" id="psIn"></div>' +
+    '<div class="btn-row"><button class="btn outline" data-a="cancel">Cancel</button><button class="btn" data-a="create"></button></div></div>');
+  sheet.classList.add('pack-sheet');
+  const shown = () => pool().filter(it => cf === 'all' || (cf === 'none' ? !colourOf(it) : AppState.state.colour[it.key] === cf));
+  const paint = () => {
+    const pl = pool();
+    const none = pl.filter(it => !colourOf(it)).length;
+    const chip = (key, label, n, col) => {
+      const on = cf === key;
+      const style = col ? 'border-color:' + col.accent + ';' + (on ? 'background:' + col.accent + ';color:#fff;' : 'color:' + col.accent + ';') : '';
+      return '<button data-cf="' + key + '" class="' + (on && !col ? 'active' : '') + '" style="' + style + '">' +
+        (col ? '<span class="cdot" style="background:' + (on ? '#fff' : col.accent) + ';"></span>' : '') + label + '<span class="c"' + (on ? ' style="color:inherit;opacity:.8;"' : '') + '>' + n + '</span></button>';
+    };
+    const sh = shown();
+    sheet.querySelector('#psChips').innerHTML = chip('all', 'All', pl.length) +
+      PAINT_COLOURS.filter(c => pl.some(it => AppState.state.colour[it.key] === c.key))
+        .map(c => chip(c.key, c.key, pl.filter(it => AppState.state.colour[it.key] === c.key).length, c)).join('') +
+      (none && none < pl.length ? chip('none', 'No colour', none) : '') +
+      (sh.some(it => (staged[it.key] || 0) < unpackedOf(it)) ? '<button class="addall" data-a="addall">Add all shown</button>' : '');
+    sheet.querySelectorAll('#psChips [data-cf]').forEach(b => b.onclick = () => { cf = b.dataset.cf; paint(); });
+    const aa = sheet.querySelector('[data-a=addall]');
+    if(aa) aa.onclick = () => { sh.forEach(it => { staged[it.key] = unpackedOf(it); }); paint(); };
+
+    const listEl = sheet.querySelector('#psList');
+    listEl.innerHTML = sh.length ? '' : '<p class="sub" style="margin:12px 0;">' + (pl.length ? 'Nothing unpacked in this colour.' : 'Every piece is in a pack.') + '</p>';
+    sh.forEach(it => {
+      const st = staged[it.key] || 0, left = unpackedOf(it) - st;
+      const col = colourOf(it);
+      const div = document.createElement('div');
+      div.className = 'pack-avail' + (st ? ' staged' : '');
+      div.innerHTML = '<div class="info"><div class="m">' + (col ? '<span class="cdot" style="background:' + col.accent + ';"></span>' : '') + escapeHtml(it.mark) + '</div>' +
+        '<div class="s">' + Math.round(it.length) + ' mm &middot; ' + escapeHtml(profileLabel(it)) + ' &middot; ' + unpackedOf(it) + ' not packed &middot; ' + doneOf(it) + '/' + it.qty + ' done</div></div>' +
+        '<div class="stepper"><button data-a="-">&minus;</button><span class="v">' + st + '</span><button data-a="+">+</button>' +
+        '<button class="all" data-a="all">All</button></div>';
+      div.querySelector('[data-a="-"]').onclick = () => { if(st > 1) staged[it.key] = st - 1; else delete staged[it.key]; paint(); };
+      div.querySelector('[data-a="+"]').onclick = () => { if(left > 0){ staged[it.key] = st + 1; paint(); } };
+      div.querySelector('[data-a=all]').onclick = () => { staged[it.key] = st + left; paint(); };
+      listEl.appendChild(div);
+    });
+
+    const keys = Object.keys(staged);
+    const n = keys.reduce((s, k) => s + staged[k], 0);
+    const kg = keys.reduce((s, k) => s + staged[k] * ((items.find(i => i.key === k) || {}).kgEach || 0), 0);
+    sheet.querySelector('#psIn').innerHTML = n
+      ? '<b>In this pack: ' + n + ' pcs, approx ' + Math.round(kg) + ' kg</b><div class="ps-marks">' +
+        items.filter(it => staged[it.key]).map(it => escapeHtml(it.mark) + ' &times;' + staged[it.key]).join(', ') + '</div>'
+      : '<span class="sub">Nothing added yet.</span>';
+    const create = sheet.querySelector('[data-a=create]');
+    create.textContent = n ? 'Create pack & print label' : 'Add pieces first';
+    create.disabled = !n;
+  };
+  sheet.querySelector('[data-a=cancel]').onclick = closeSheet;
+  sheet.querySelector('[data-a=create]').onclick = async () => {
+    const contents = items.filter(it => staged[it.key]).map(it => ({ key: it.key, mark: it.mark, qty: staged[it.key] }));
+    if(!contents.length) return;
+    closeSheet();
+    const row = recordEvent('pack_create', null, { number, contents });
+    const pack = { number, contents, createdAt: row.client_at };
+    AppState.state.packs.push(pack);
+    // A packed piece has been made.
+    contents.forEach(c => {
+      const it = items.find(i => i.key === c.key);
+      const p = Math.min(it.qty, packedQty(AppState.state.packs, it.key));
+      if(p > doneOf(it)) setDone(it, p);
+    });
+    renderItems();
+    renderPacks();
+    await printPack(pack);
+  };
+  paint();
 }
 
 function packKg(p){
@@ -1941,20 +2125,7 @@ async function printPack(p){
     toast('Pack ' + p.number + ' label printed', 'ok');
   }
 }
-
-document.getElementById('btnClearStaged').addEventListener('click', () => { AppState.staged = {}; renderPacks(); });
-document.getElementById('btnCreatePack').addEventListener('click', async () => {
-  const items = AppState.yard.items;
-  const contents = items.filter(it => AppState.staged[it.key]).map(it => ({ key: it.key, mark: it.mark, qty: AppState.staged[it.key] }));
-  if(!contents.length) return;
-  const number = nextPackNumber(AppState.state.packs);
-  const row = recordEvent('pack_create', null, { number, contents });
-  const pack = { number, contents, createdAt: row.client_at };
-  AppState.state.packs.push(pack);
-  AppState.staged = {};
-  renderPacks();
-  await printPack(pack);
-});
+document.getElementById('btnNewPack').addEventListener('click', openPackSheet);
 
 /* =========================================================================
    UTIL
@@ -1967,6 +2138,7 @@ function escapeHtml(s){
    BOOT
    ========================================================================= */
 function boot(){
+  placePacksPanel();
   updateOutboxPill();
   updatePrinterUi();
   flushOutbox();

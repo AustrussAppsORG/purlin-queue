@@ -85,9 +85,26 @@ item_key, data (jsonb), device. Events:
 - `pack_create` / `pack_delete`: pack number and its items.
 - `session_start` / `session_end`: operator sessions.
 - `print`: label print log.
+- `set_colour`: row highlight colour for an item (`data.colour` is a
+  `PAINT_COLOURS` key, or null to clear). Latest id wins.
 
 State is rebuilt by replaying events (`replayEvents`). Events that fail to send
 wait in the outbox and are retried; the pill in the top bar shows the count.
+
+## Colours and packs
+
+Carried over from the old `purlin-operator.html`: the operator picks one of 7
+colours (or the eraser) on the Items screen and taps rows to colour them, to
+plan runs and packs. The item sheet has the same swatches. Colours are shared
+via Supabase.
+
+On a landscape tablet (1000px and wider) the packs panel sits to the right of
+the item list, each scrolling on its own, and the Packs tab is hidden. In
+portrait the same panel (`#packsPanel`, moved by `placePacksPanel`) is the
+Packs tab. **New pack** opens a sheet with a colour filter that starts on the
+colour being painted, or the only colour on unpacked lines, plus Add all
+shown. Creating a pack marks its pieces done (a packed piece has been made)
+and prints the pack label.
 
 ## Printing
 
