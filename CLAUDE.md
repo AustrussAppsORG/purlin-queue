@@ -74,6 +74,15 @@ Job Info File, printed to PDF. Parsed with pdf.js 3.11.174 (cdnjs).
 - Weights per item are **estimates**: the PDF's Total Weight shared in
   proportion to metres × section depth × gauge.
 
+## Yard list viewer
+
+**Yard list** on the Items screen opens the PDF the list was read from (kept
+as `AppState.pdf`), drawn with pdf.js, so the operator can check the app read
+it right. **Show in yard list** in an item's sheet opens it at that line with
+an orange box: each item keeps its `page`, baseline `y` and text height `h`
+from parsing. Zoom with +/−/Fit or a two-finger pinch; Close or Android back
+shuts it.
+
 ## Supabase
 
 Project `vrhapkrtbxcccmbnjkco` (shared with frame-ticker). Table
@@ -85,8 +94,8 @@ item_key, data (jsonb), device. Events:
 - `pack_create` / `pack_delete`: pack number and its items.
 - `session_start` / `session_end`: operator sessions.
 - `print`: label print log.
-- `set_colour`: row highlight colour for an item (`data.colour` is a
-  `PAINT_COLOURS` key, or null to clear). Latest id wins.
+- `set_colour`: pieces per colour for an item (`data.colours`, e.g.
+  `{blue: 8, green: 2}`; `{}` clears). Latest id wins.
 
 State is rebuilt by replaying events (`replayEvents`). Events that fail to send
 wait in the outbox and are retried; the pill in the top bar shows the count.
@@ -94,9 +103,28 @@ wait in the outbox and are retried; the pill in the top bar shows the count.
 ## Colours and packs
 
 Carried over from the old `purlin-operator.html`: the operator picks one of 7
-colours (or the eraser) on the Items screen and taps rows to colour them, to
-plan runs and packs. The item sheet has the same swatches. Colours are shared
-via Supabase.
+colours (or the eraser) on the Items screen to plan runs and packs. Colours
+are shared via Supabase.
+
+A line's pieces can be split across colours, so one stack can go into more
+than one pack (Nick adding a couple onto another pack). In paint mode each row
+has **+1** on the left and **Add all** on the right:
+
+- Add all gives the uncoloured pieces to the colour; on a fully coloured line
+  it moves the whole line; on a line already all that colour it undoes.
+- +1 colours one uncoloured piece, or takes one from the colour with the most,
+  so "Add all blue, then +1 +1 green" gives 8 blue / 2 green.
+- Split rows are shaded in equal bands across the row (halves, thirds,
+  quarters), split on a slant (`COLOUR_SLANT`), with a note
+  like "8/10 blue · 2/10 green". Helpers are DOM-free (`colourSplit`,
+  `colourAddOne`, `colourAll`, `colourBackground`) and unit tested.
+- Saved as `set_colour` with `data.colours` = pieces per colour. Older rows
+  with `data.colour` (whole line) replay as `{colour: null}`, meaning all
+  pieces not given another colour.
+
+In the pack sheet, a colour filter's **All** adds that colour's pieces, and
+the pack line remembers the colour (`contents[].colour`). Pack cards show
+"R116 ×2 of 10" for part of a line.
 
 On a landscape tablet (1000px and wider) the packs panel sits to the right of
 the item list, each scrolling on its own, and the Packs tab is hidden. In

@@ -52,9 +52,15 @@ const dom = new JSDOM(html, {
       GlobalWorkerOptions: {},
       getDocument(){ return { promise: Promise.resolve({
         numPages: fixture.pages.length,
-        getPage: async (n) => ({ getTextContent: async () => ({ items: fixture.pages[n - 1].map(i => ({ str: i.str, transform: [i.h, 0, 0, i.h, i.x, i.y] })) }) })
+        getPage: async (n) => ({
+          getTextContent: async () => ({ items: fixture.pages[n - 1].map(i => ({ str: i.str, transform: [i.h, 0, 0, i.h, i.x, i.y] })) }),
+          // For the yard list viewer: an A4 landscape page, y flipped like pdf.js.
+          getViewport: ({ scale }) => ({ width: 842 * scale, height: 595 * scale, convertToViewportPoint: (x, y) => [x * scale, (595 - y) * scale] })
+        })
       }) }; }
     };
+    // jsdom has no canvas: the viewer skips drawing when getContext gives null.
+    window.HTMLCanvasElement.prototype.getContext = () => null;
     // Web Bluetooth: a fake Zebra that records what it's sent.
     window.__zebra = [];
     const char = { writeValueWithResponse: async (bytes) => { window.__zebra.push(Buffer.from(bytes).toString('utf8')); } };
@@ -153,12 +159,12 @@ click(rowOf('R116'));
 click(rowOf('R117'));
 await settle();
 check(!$('#modalOverlay').classList.contains('show'), 'tapping a row in paint mode does not open the item sheet');
-check(posted.some(e => e.event === 'set_colour' && e.item_key === 'R116' && e.data.colour === 'blue'), 'colour saved to Supabase');
-check(rowOf('R116').style.background !== '', 'coloured row is shaded');
+check(posted.some(e => e.event === 'set_colour' && e.item_key === 'R116' && e.data.colours.blue === 10), 'colour saved to Supabase');
+check(rowOf('R116').style.getPropertyValue('--shade').includes('#dce9fb'), 'coloured row is shaded');
 click(rowOf('R117'));
 await settle();
-check(posted.filter(e => e.item_key === 'R117' && e.event === 'set_colour').pop().data.colour === null, 'tapping again clears the colour');
-check(rowOf('R117').style.background === '', 'cleared row is plain');
+check(Object.keys(posted.filter(e => e.item_key === 'R117' && e.event === 'set_colour').pop().data.colours).length === 0, 'tapping again clears the colour');
+check(!rowOf('R117').classList.contains('shaded'), 'cleared row is plain');
 click($('#paintBar [data-c=done]'));
 check(!window.document.body.classList.contains('paint-mode'), 'Done leaves paint mode');
 
@@ -194,6 +200,67 @@ check($('#packsSummary').textContent === '21 / 179 pcs packed', 'packs summary u
 click($('#btnNewPack'));
 check(!avail().some(r => r.querySelector('.m').textContent === 'R102'), 'fully packed R102 leaves the pack sheet');
 click($('#modalSheet [data-a=cancel]'));
+
+console.log('Split colours');
+click($('#tabbar button[data-tab=items]'));
+click($('#statusChips button[data-status=all]'));
+click($('#paintBar [data-c=blue]'));
+check(rowOf('R115').querySelector('.paint-one') && rowOf('R115').querySelector('.paint-all'), 'paint mode: +1 on the left, Add all on the right');
+click(rowOf('R115').querySelector('.paint-all'));
+click($('#paintBar [data-c=green]'));
+click(rowOf('R115').querySelector('.paint-one'));
+click(rowOf('R115').querySelector('.paint-one'));
+await settle();
+const lastCol = posted.filter(e => e.item_key === 'R115' && e.event === 'set_colour').pop();
+check(lastCol && lastCol.data.colours.blue === 10 && lastCol.data.colours.green === 2, 'Add all blue then +1 +1 green splits 10 blue / 2 green (got ' + JSON.stringify(lastCol && lastCol.data) + ')');
+const shade = rowOf('R115').style.getPropertyValue('--shade');
+check(shade.includes('#dcf5df 0%, #dcf5df 50%, #dce9fb 50%, #dce9fb 100%'), 'split row shaded half and half');
+const note = rowOf('R115').querySelector('.cnote');
+check(note && note.textContent.includes('2/12 green') && note.textContent.includes('10/12 blue'), 'note shows 2/12 green and 10/12 blue (got ' + (note && note.textContent) + ')');
+click($('#paintBar [data-c=done]'));
+click($('#tabbar button[data-tab=packs]'));
+click($('#btnNewPack'));
+click($('#psChips [data-cf=green]'));
+check(avail().length === 1 && availRow('R115'), 'green filter shows the split line');
+click(availRow('R115').querySelector('[data-a=all]'));
+check($('#psIn').textContent.includes('2 pcs'), 'All under green adds just the 2 green pieces (got ' + $('#psIn').textContent + ')');
+click($('#modalSheet [data-a=create]'));
+await settle();
+const pc2 = posted.filter(e => e.event === 'pack_create').pop();
+check(pc2 && pc2.data.contents.length === 1 && pc2.data.contents[0].qty === 2 && pc2.data.contents[0].colour === 'green', 'pack saved with 2 x R115 as green');
+const card = $$('.pack-card').find(c => c.textContent.includes('Pack 2'));
+check(card && card.textContent.includes('R115 ×2 of 12'), 'pack shows R115 x2 of 12 (got ' + (card && card.querySelector('.c').textContent) + ')');
+click($('#btnNewPack'));
+click($('#psChips [data-cf=blue]'));
+click(availRow('R115').querySelector('[data-a=all]'));
+check($('#psIn').textContent.includes('10 pcs'), 'then blue adds the other 10 (got ' + $('#psIn').textContent + ')');
+click($('#modalSheet [data-a=cancel]'));
+
+console.log('Yard list viewer');
+click($('#tabbar button[data-tab=items]'));
+click($('#btnViewPdf'));
+await settle();
+check($('#pdfViewer').classList.contains('show'), 'Yard list button opens the viewer');
+check($('#pvName').textContent.includes('Yard List'), 'viewer shows the file name (got ' + $('#pvName').textContent + ')');
+check($$('#pvPages .pv-page').length === 1 && !$('.pv-hl'), 'one page per PDF page, nothing boxed');
+click($('#pvIn'));
+await settle();
+check($('#pvZoom').textContent === '125%', 'zoom in');
+click($('#pvClose'));
+check(!$('#pdfViewer').classList.contains('show'), 'Close');
+click(rowOf('R117'));
+click($('#modalSheet [data-a=pdf]'));
+await settle();
+const hl = $('.pv-hl');
+check($('#pdfViewer').classList.contains('show') && hl, 'Show in yard list boxes the line');
+const r117Item = window.eval('AppState.yard.items.find(i => i.key === "R117")');
+const hlTop = parseFloat(hl.style.top), hlBottom = hlTop + parseFloat(hl.style.height);
+const scale = parseFloat($('.pv-page').style.width) / 842;
+const baseline = (595 - r117Item.y) * scale;
+check(hlTop < baseline && baseline < hlBottom, 'box sits on the line (top ' + hlTop + ', baseline ' + baseline + ', bottom ' + hlBottom + ')');
+check($('#pvSub').textContent.includes('R117'), 'viewer says which line is boxed');
+window.dispatchEvent(new window.PopStateEvent('popstate'));
+check(!$('#pdfViewer').classList.contains('show') && $('#screen-items').classList.contains('active'), 'Android back closes the viewer first');
 
 console.log('Back button');
 click($('#tabbar button[data-tab=items]'));

@@ -27,7 +27,7 @@ if(cut < 0) throw new Error('APP STATE banner not found in index.html; update MA
 const logic = appScript.slice(0, cut);
 const api = new Function(logic + `; return { CONFIG, groupRows, findHeaderColumns, parseYardList, parseSize, assignItemKeys,
   replayEvents, openSessionsFrom, packedQty, nextPackNumber, pieceLabelZpl, packLabelZpl, packLabelPages, testLabelZpl,
-  zplText, labelDots, fitFont, getPageItems };`)();
+  zplText, labelDots, fitFont, getPageItems, colourSplit, colourAddOne, colourAll, colourBackground };`)();
 
 let failures = 0, checks = 0;
 function check(cond, msg){ checks++; if(!cond){ failures++; console.log('  FAIL ' + msg); } }
@@ -173,7 +173,34 @@ eq(api.parseSize('EC250 x 2.40 BMT'), { profile: 'EC250', gauge: '2.4' }, 'parse
     { id: 3, event: 'set_colour', item_key: 'R2', data: { colour: null } },
     { id: 4, event: 'set_colour', item_key: 'R3', data: { colour: 'not-a-colour' } }
   ]);
-  eq(s.colour, { R1: 'blue' }, 'replay: colours, cleared and unknown ones dropped');
+  eq(s.colour, { R1: { blue: null } }, 'replay: old whole-line colours, cleared and unknown ones dropped');
+}
+{
+  const s = api.replayEvents([
+    { id: 1, event: 'set_colour', item_key: 'R1', data: { colour: 'blue' } },
+    { id: 2, event: 'set_colour', item_key: 'R1', data: { colours: { blue: 8, green: 2 } } },
+    { id: 3, event: 'set_colour', item_key: 'R2', data: { colours: { blue: 3, nope: 4, red: 0 } } },
+    { id: 4, event: 'set_colour', item_key: 'R3', data: { colours: { blue: 3 } } },
+    { id: 5, event: 'set_colour', item_key: 'R3', data: { colours: {} } }
+  ]);
+  eq(s.colour, { R1: { blue: 8, green: 2 }, R2: { blue: 3 } }, 'replay: split colours, latest wins, empty clears');
+  const sp = (m, q) => api.colourSplit(m, q).map(x => x.key + x.n).join();
+  eq(sp({ blue: null }, 10), 'blue10', 'colourSplit: old whole-line colour fills the line');
+  eq(sp({ green: 2, blue: null }, 10), 'green2,blue8', 'colourSplit: whole-line colour fills what the others leave');
+  eq(sp({ blue: 8, green: 5 }, 10), 'green5,blue5', 'colourSplit: never more than the line (palette order)');
+  eq(api.colourAll({}, 10, 'blue'), { blue: 10 }, 'Add all colours the whole line');
+  eq(api.colourAll({ blue: 10 }, 10, 'blue'), {}, 'Add all again undoes');
+  eq(api.colourAll({ blue: 6 }, 10, 'green'), { blue: 6, green: 4 }, 'Add all fills only the uncoloured pieces');
+  eq(api.colourAll({ blue: 10 }, 10, 'green'), { green: 10 }, 'Add all on a fully coloured line moves it all');
+  eq(api.colourAddOne({}, 10, 'blue'), { blue: 1 }, '+1 colours an uncoloured piece');
+  let m = api.colourAll({}, 10, 'blue');
+  m = api.colourAddOne(m, 10, 'green'); m = api.colourAddOne(m, 10, 'green');
+  eq(m, { green: 2, blue: 8 }, '+1 on a fully blue line splits pieces off to green');
+  eq(api.colourAddOne({ blue: 10 }, 10, 'blue'), { blue: 10 }, '+1 of the same colour on a full line does nothing');
+  const bg = api.colourBackground(api.colourSplit({ blue: 8, green: 2 }, 10));
+  check(bg.includes('#dcf5df 0%, #dcf5df 50%, #dce9fb 50%, #dce9fb 100%') && bg.includes('110deg'), 'two colours shade half and half');
+  const bg4 = api.colourBackground(api.colourSplit({ green: 1, blue: 1, yellow: 1, red: 1 }, 4));
+  check(bg4.includes('25%, ') && bg4.includes('75%, '), 'four colours shade in quarters');
 }
 {
   const now = Date.parse('2026-12-07T10:00:00Z');
