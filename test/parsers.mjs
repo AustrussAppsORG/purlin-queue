@@ -27,7 +27,7 @@ if(cut < 0) throw new Error('APP STATE banner not found in index.html; update MA
 const logic = appScript.slice(0, cut);
 const api = new Function(logic + `; return { CONFIG, groupRows, findHeaderColumns, parseYardList, parseSize, assignItemKeys,
   replayEvents, openSessionsFrom, packedQty, nextPackNumber, pieceLabelZpl, packLabelZpl, packLabelPages, testLabelZpl,
-  zplText, labelDots, fitFont, getPageItems, colourSplit, colourAddOne, colourAll, colourBackground };`)();
+  zplText, labelDots, fitFont, getPageItems, pieceLabelLayout, packLabelLayouts, layoutHtml, zoneText, colourSplit, colourAddOne, colourAll, colourBackground };`)();
 
 let failures = 0, checks = 0;
 function check(cond, msg){ checks++; if(!cond){ failures++; console.log('  FAIL ' + msg); } }
@@ -216,24 +216,69 @@ eq(api.parseSize('EC250 x 2.40 BMT'), { profile: 'EC250', gauge: '2.4' }, 'parse
   const cfg = { widthMm: 102, heightMm: 48, dpi: 203 };
   eq(api.labelDots(cfg).w, 815, 'label width dots at 203 dpi');
   eq(api.labelDots(cfg).h, 384, 'label height dots at 203 dpi');
-  const z = api.pieceLabelZpl({ mark: 'R10^05', jobNo: '24438', zone: 'Zone V', workOrderId: 'W-14608', profile: 'C250 x 1.9', length: 618, finish: 'GAL', comment: 'Cut on site', n: 3, of: 21 }, cfg);
+  const piece = { mark: 'R10^05', jobNo: '24438', zone: 'V', workOrderId: 'W-14608', profile: 'C250 x 1.9', length: 618, comment: 'Cut on site', n: 3, of: 21 };
+  const z = api.pieceLabelZpl(piece, cfg);
   check(z.startsWith('^XA') && z.endsWith('^XZ'), 'piece ZPL wrapped in ^XA..^XZ');
   check(z.includes('^PW815') && z.includes('^LL384'), 'piece ZPL sets label size');
   check(z.includes('^FDR10 05^FS'), 'ZPL control character ^ stripped from text');
-  check(z.includes('3/21'), 'piece ZPL shows n/of');
-  check(z.includes('CUT ON SITE'), 'piece ZPL shows the comment');
-  check(z.includes('C250 x 1.9  |  618 mm  |  GAL'), 'piece ZPL bottom line');
+  check(z.includes('^FD3/21^FS'), 'piece ZPL shows n/of');
+  check(z.includes('^FDCUT ON SITE^FS'), 'piece ZPL shows the comment');
+  check(z.includes('^FDJOB 24438  ZONE V^FS'), 'piece ZPL shows job number and zone');
+  check(z.includes('^FDC250 x 1.9  618 mm^FS') && !/GAL/.test(z), 'piece ZPL bottom line, no finish');
+  check(z.includes('^FDW-14608^FS'), 'piece ZPL shows the work order');
+  eq(api.zoneText('Building 1'), 'BUILDING 1', 'zone: Building stays as it is');
+  eq(api.zoneText('E, F & G'), 'ZONE E, F & G', 'zone: codes get ZONE in front');
+  // Layout rules: one size for all the small text, everything inside the 3 mm
+  // margin, small text printed twice to make it bolder.
+  const checkLayout = (L, name) => {
+    const m = Math.round(24 * L.s);
+    const small = L.items.filter(i => i.t === 'text' && !i.big);
+    check(new Set(small.map(i => i.size)).size === 1 && small[0].size === Math.round(40 * L.s), name + ': all small text one size (5 mm)');
+    const inside = L.items.every(i => {
+      const w = i.t === 'qr' ? i.mag * i.modules : i.w, h = i.t === 'qr' ? i.mag * i.modules : i.size;
+      return i.x >= m && i.y >= m && i.x + w <= L.w - m + 1 && i.y + h <= L.h - m + 1;
+    });
+    check(inside, name + ': everything inside the 3 mm margin');
+    const boxes = L.items.map(i => i.t === 'qr' ? [i.x, i.y, i.x + i.mag * i.modules, i.y + i.mag * i.modules] : [i.x, i.y, i.x + i.w, i.y + i.size]);
+    const overlap = boxes.some((a, i) => boxes.some((b, j) => j > i && a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]));
+    check(!overlap, name + ': nothing overlaps');
+  };
+  const pl = api.pieceLabelLayout(piece, cfg);
+  checkLayout(pl, 'piece label');
+  check(pl.items.find(i => i.big).size > 100, 'piece label: the mark is big (got ' + pl.items.find(i => i.big).size + ')');
+  check(((z.match(/\^FDJOB 24438  ZONE V\^FS/g)) || []).length === 2, 'small text is printed twice to make it bolder');
   const big = api.fitFont('R1', 783, 220), long = api.fitFont('SR1000-LONGMARK', 783, 220);
   check(big > long && long >= 20, 'mark font shrinks for long marks');
+  const job = { jobNo: '24438', zone: 'V', workOrderId: 'W-14608', permalink: 'https://app.smartsheet.com/sheets/x7Vq2PmXc5Wr9Gh3?rowId=4829103847261' };
   const contents = Array.from({ length: 40 }, (_, i) => ({ key: 'R' + i, mark: 'R' + (100 + i), qty: 2 }));
-  const lay = api.packLabelPages(contents, cfg);
-  check(lay.pages.length > 1, 'big pack spills onto more than one label');
-  eq(lay.pages.flat().length, 40, 'every pack entry on some label');
-  const pz = api.packLabelZpl({ number: 7, contents, kg: 512.4 }, { jobNo: '24438', zone: 'Zone V', workOrderId: 'W-14608', permalink: 'https://app.smartsheet.com/sheets/x?rowId=1' }, cfg);
-  eq((pz.match(/\^XA/g) || []).length, lay.pages.length, 'one ^XA per pack label');
-  check(pz.includes('PACK 7  (1 of ' + lay.pages.length + ')'), 'pack label numbers its pages');
-  check(pz.includes('^BQN,2,3^FDQA,https://app.smartsheet.com'), 'pack label QR has the row link');
-  check(pz.includes('approx 512 kg'), 'pack label weight');
+  const pack = { number: 7, contents, kg: 512.4 };
+  const lays = api.packLabelLayouts(pack, job, cfg);
+  check(lays.length > 1, 'big pack spills onto more than one label');
+  eq(lays.flatMap(L => L.items.filter(i => /^R1\d\d x2$/.test(i.text || ''))).length, 40, 'every pack entry on some label');
+  lays.forEach((L, i) => checkLayout(L, 'pack label ' + (i + 1)));
+  const qr = lays[0].items.find(i => i.t === 'qr');
+  const qrSize = qr.mag * qr.modules;
+  check(qrSize >= 300, 'pack QR fills the label height (got ' + qrSize + ' dots, ' + (qrSize / 8).toFixed(0) + ' mm)');
+  check(lays[0].items.filter(i => i.t === 'text').every(i => i.size * Math.min(i.w, i.text.length * i.size * 0.56) < qrSize * qrSize / 4), 'the QR is the biggest thing on the pack label');
+  const pz = api.packLabelZpl(pack, job, cfg);
+  eq((pz.match(/\^XA/g) || []).length, lays.length, 'one ^XA per pack label');
+  check(pz.includes('^FDPACK 7  1/' + lays.length + '^FS'), 'pack label numbers its pages');
+  check(pz.includes('^BQN,2,' + qr.mag + '^FDMA,https://app.smartsheet.com/sheets/x7Vq2PmXc5Wr9Gh3?rowId=4829103847261^FS'), 'pack label QR has the row link');
+  check(pz.includes('^FDJOB 24438  ZONE V^FS'), 'pack label shows job number and zone');
+  check(pz.includes('^FD80 PCS  512 KG^FS'), 'pack label pieces and weight');
+  // The print-dialog QR (bundled qrcode-generator) must scan: decode it with jsQR.
+  const qrcode = require('qrcode-generator');
+  const jsQR = require('jsqr');
+  const html = api.layoutHtml(lays[0], cfg, qrcode);
+  check(html.includes('<svg class="hl-qr"'), 'print-dialog pack label draws the QR');
+  const q = qrcode(0, 'M'); q.addData(job.permalink); q.make();
+  const n = q.getModuleCount(), sc = 4, pad = 4, W = (n + 2 * pad) * sc;
+  const px = new Uint8ClampedArray(W * W * 4).fill(255);
+  for(let r = 0; r < n; r++) for(let c = 0; c < n; c++) if(q.isDark(r, c))
+    for(let y = 0; y < sc; y++) for(let x = 0; x < sc; x++){ const o = (((r + pad) * sc + y) * W + (c + pad) * sc + x) * 4; px[o] = px[o + 1] = px[o + 2] = 0; }
+  const dec = jsQR(px, W, W);
+  eq(dec && dec.data, job.permalink, 'the QR decodes back to the row link');
+  eq(n, qr.modules, 'ZPL QR size estimate matches the real QR (' + n + ' modules)');
   const z300 = api.pieceLabelZpl({ mark: 'R1', profile: 'C250', length: 1 }, { widthMm: 102, heightMm: 48, dpi: 300 });
   check(z300.includes('^PW1205'), '300 dpi scales the label');
 }

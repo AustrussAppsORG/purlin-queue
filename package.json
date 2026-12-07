@@ -10,6 +10,8 @@
   },
   "devDependencies": {
     "jsdom": "^24.0.0",
-    "pdfjs-dist": "3.11.174"
+    "jsqr": "^1.4.0",
+    "pdfjs-dist": "3.11.174",
+    "qrcode-generator": "^1.4.4"
   }
 }

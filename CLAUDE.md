@@ -143,8 +143,22 @@ and prints the pack label.
 - Fallback: the Android print dialog (Zebra Print Service app) with HTML labels
   and `@page` sized to the label.
 - Labels are 102 × 48 mm (`^PW815 ^LL384` at 203 dpi, scaled for 300/600).
-  Piece label: big mark, n of N, job no., length, profile. Pack label: pack
-  number, job, item list (paged if long) and a QR to the row permalink.
+  Each label is laid out once as boxes in dots (`pieceLabelLayout`,
+  `packLabelLayouts`), then drawn as ZPL (`layoutZpl`) and as HTML for the
+  print dialog (`layoutHtml`), so the two always match. Rules, unit tested:
+  - a 3 mm margin all round (`LABEL_MARGIN`): the printer can clip the edge,
+    and the job/zone line used to sit 2 mm from the top and go missing;
+  - all small text one size, 5 mm (`LABEL_TEXT`), printed twice a couple of
+    dots apart to make it bolder; no finish (GAL);
+  - piece label: JOB + ZONE and n/of along the top, the mark as big as fits,
+    any comment, profile + length and the work order along the bottom;
+  - pack label: the QR fills the label height on the right (error correction
+    M, `^FDMA,`), with PACK n, JOB + ZONE, pieces + kg and the contents in
+    columns beside it; a big pack carries on to more labels.
+- Job number and zone come from the yard list, falling back to the report's
+  Project & Zone Number (`labelJobNo`, `labelZone`).
+- The print-dialog QR uses qrcode-generator 1.4.4 (MIT), bundled in
+  `<script id="qrcodeLib">`. The tests decode it with jsQR.
 
 ## Privacy
 
