@@ -52,9 +52,15 @@ const dom = new JSDOM(html, {
       GlobalWorkerOptions: {},
       getDocument(){ return { promise: Promise.resolve({
         numPages: fixture.pages.length,
-        getPage: async (n) => ({ getTextContent: async () => ({ items: fixture.pages[n - 1].map(i => ({ str: i.str, transform: [i.h, 0, 0, i.h, i.x, i.y] })) }) })
+        getPage: async (n) => ({
+          getTextContent: async () => ({ items: fixture.pages[n - 1].map(i => ({ str: i.str, transform: [i.h, 0, 0, i.h, i.x, i.y] })) }),
+          // For the yard list viewer: an A4 landscape page, y flipped like pdf.js.
+          getViewport: ({ scale }) => ({ width: 842 * scale, height: 595 * scale, convertToViewportPoint: (x, y) => [x * scale, (595 - y) * scale] })
+        })
       }) }; }
     };
+    // jsdom has no canvas: the viewer skips drawing when getContext gives null.
+    window.HTMLCanvasElement.prototype.getContext = () => null;
     // Web Bluetooth: a fake Zebra that records what it's sent.
     window.__zebra = [];
     const char = { writeValueWithResponse: async (bytes) => { window.__zebra.push(Buffer.from(bytes).toString('utf8')); } };
@@ -229,6 +235,32 @@ click($('#psChips [data-cf=blue]'));
 click(availRow('R115').querySelector('[data-a=all]'));
 check($('#psIn').textContent.includes('10 pcs'), 'then blue adds the other 10 (got ' + $('#psIn').textContent + ')');
 click($('#modalSheet [data-a=cancel]'));
+
+console.log('Yard list viewer');
+click($('#tabbar button[data-tab=items]'));
+click($('#btnViewPdf'));
+await settle();
+check($('#pdfViewer').classList.contains('show'), 'Yard list button opens the viewer');
+check($('#pvName').textContent.includes('Yard List'), 'viewer shows the file name (got ' + $('#pvName').textContent + ')');
+check($$('#pvPages .pv-page').length === 1 && !$('.pv-hl'), 'one page per PDF page, nothing boxed');
+click($('#pvIn'));
+await settle();
+check($('#pvZoom').textContent === '125%', 'zoom in');
+click($('#pvClose'));
+check(!$('#pdfViewer').classList.contains('show'), 'Close');
+click(rowOf('R117'));
+click($('#modalSheet [data-a=pdf]'));
+await settle();
+const hl = $('.pv-hl');
+check($('#pdfViewer').classList.contains('show') && hl, 'Show in yard list boxes the line');
+const r117Item = window.eval('AppState.yard.items.find(i => i.key === "R117")');
+const hlTop = parseFloat(hl.style.top), hlBottom = hlTop + parseFloat(hl.style.height);
+const scale = parseFloat($('.pv-page').style.width) / 842;
+const baseline = (595 - r117Item.y) * scale;
+check(hlTop < baseline && baseline < hlBottom, 'box sits on the line (top ' + hlTop + ', baseline ' + baseline + ', bottom ' + hlBottom + ')');
+check($('#pvSub').textContent.includes('R117'), 'viewer says which line is boxed');
+window.dispatchEvent(new window.PopStateEvent('popstate'));
+check(!$('#pdfViewer').classList.contains('show') && $('#screen-items').classList.contains('active'), 'Android back closes the viewer first');
 
 console.log('Back button');
 click($('#tabbar button[data-tab=items]'));

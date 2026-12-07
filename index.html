@@ -189,6 +189,7 @@
   #btnStartJob,#btnFinishJob{flex:1;min-height:48px;border:none;border-radius:11px;background:var(--orange);color:#fff;font-size:15px;font-weight:800;}
   #btnFinishJob{background:var(--good);display:none;}
   #sessionStatus{flex:1;color:#C9E9CE;font-size:13.5px;font-weight:700;text-align:center;display:none;}
+  #btnViewPdf{min-height:48px;padding:0 16px;border:2px solid rgba(255,255,255,.25);border-radius:11px;background:transparent;color:#fff;font-size:14px;font-weight:700;flex-shrink:0;}
   #btnViewSessions{min-height:48px;padding:0 16px;border:2px solid rgba(255,255,255,.25);border-radius:11px;background:transparent;color:#fff;font-size:14px;font-weight:700;flex-shrink:0;}
   #itemsSummary{display:flex;align-items:center;gap:14px;padding:10px 14px;background:var(--card);border-bottom:1px solid var(--line);}
   #itemsSummary .count{font-size:15px;font-weight:800;white-space:nowrap;}
@@ -219,6 +220,18 @@
   .paint-bar .grow{flex:1;}
   .paint-bar .clear{flex-shrink:0;min-height:42px;padding:0 14px;border:2px solid var(--line);border-radius:11px;background:#fff;font-size:13px;font-weight:800;color:var(--text);}
   body.paint-mode #itemList .item-row{cursor:crosshair;}
+  #pdfViewer{position:fixed;inset:0;z-index:250;background:#4A4744;display:none;flex-direction:column;}
+  #pdfViewer.show{display:flex;}
+  .pv-bar{display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--charcoal);color:#fff;flex-shrink:0;}
+  .pv-btn{min-height:48px;min-width:52px;padding:0 14px;border:2px solid rgba(255,255,255,.25);border-radius:11px;background:transparent;color:#fff;font-size:16px;font-weight:800;}
+  .pv-title{flex:1;min-width:0;}
+  #pvName{font-size:15px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .pv-sub{font-size:12.5px;color:#CFCAC3;font-weight:600;}
+  #pvZoom{min-width:48px;text-align:center;font-size:13px;font-weight:800;}
+  #pvPages{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px;touch-action:pan-x pan-y;}
+  .pv-page{position:relative;margin:0 auto 12px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.4);transform-origin:0 0;}
+  .pv-page canvas{display:block;}
+  .pv-hl{position:absolute;left:0;right:0;background:rgba(242,107,34,.22);border:3px solid var(--orange);border-radius:4px;pointer-events:none;}
   .shaded{background:var(--shade) !important;}
   .cnote{display:inline-flex;flex-wrap:wrap;gap:4px 10px;margin-top:5px;padding:3px 8px;border-radius:6px;background:rgba(255,255,255,.75);font-size:13px;font-weight:800;color:var(--text);}
   .cnote .cdot{width:10px;height:10px;margin-right:5px;}
@@ -421,6 +434,7 @@
           <button id="btnStartJob">Start Job</button>
           <div id="sessionStatus">Started <span id="sessionStartedAt"></span></div>
           <button id="btnFinishJob">Finish session</button>
+          <button id="btnViewPdf">&#128196; Yard list</button>
           <button id="btnViewSessions">Sessions</button>
         </div>
         <div id="itemsSummary">
@@ -541,6 +555,18 @@
 
 </div>
 
+<!-- Yard list viewer: the PDF the item list was read from, to check it. -->
+<div id="pdfViewer">
+  <div class="pv-bar">
+    <button class="pv-btn" id="pvClose">&#10005; Close</button>
+    <div class="pv-title"><div id="pvName"></div><div class="pv-sub" id="pvSub"></div></div>
+    <button class="pv-btn" id="pvOut">&minus;</button>
+    <span id="pvZoom">100%</span>
+    <button class="pv-btn" id="pvIn">+</button>
+    <button class="pv-btn" id="pvFit">Fit</button>
+  </div>
+  <div id="pvPages"></div>
+</div>
 <div id="modalOverlay"><div id="modalSheet"></div></div>
 <div id="toast"></div>
 <div id="labelPrintArea"></div>
@@ -711,7 +737,11 @@ function parseYardList(pages){
         length,
         finish: (cell.finish || '').trim(),
         comment: (cell.comment || '').trim().replace(/^#REF!$/i, ''),
-        page: pi + 1
+        page: pi + 1,
+        // Where the line sits on its page (PDF units, baseline), for the
+        // yard list viewer's highlight.
+        y: row.y,
+        h: Math.max.apply(null, row.items.map(i => i.h || 0)) || 8
       });
     });
   });
@@ -836,13 +866,15 @@ function colourAll(map, qty, key){
   if(used < qty){ m[key] = (m[key] || 0) + qty - used; return m; }
   return { [key]: qty };
 }
-// Row shading: equal bands per colour (half and half, thirds, quarters), with
-// a matching strip down the left edge. The counts go in the note.
+// Row shading: equal bands per colour across the row (half and half, thirds,
+// quarters) split on a slant, with a matching strip down the left edge. The
+// counts go in the note.
+const COLOUR_SLANT = '110deg';
 function colourBackground(split){
   if(!split.length) return '';
   const w = 100 / split.length;
   const stops = prop => split.map((x, i) => x[prop] + ' ' + (i * w) + '% ' + ((i + 1) * w) + '%').join(', ');
-  return 'linear-gradient(to bottom, ' + stops('accent') + ') left top / 6px 100% no-repeat, linear-gradient(90deg, ' + stops('bg') + ')';
+  return 'linear-gradient(to bottom, ' + stops('accent') + ') left top / 6px 100% no-repeat, linear-gradient(' + COLOUR_SLANT + ', ' + stops('bg') + ')';
 }
 
 function replayEvents(events){
@@ -1039,6 +1071,7 @@ const AppState = {
   jobs: [],
   job: null,          // the open job (from the report)
   yard: null,         // parsed yard list
+  pdf: null,          // the yard list PDF (pdf.js document), for the viewer
   state: null,        // replayed progress
   profileFilter: null,
   statusFilter: 'todo',
@@ -1462,6 +1495,7 @@ document.querySelectorAll('#tabbar button').forEach(btn => btn.addEventListener(
 // (portrait) to Items, Items to Jobs. It used to always jump to Jobs.
 function onScreen(id){ return document.getElementById(id).classList.contains('active'); }
 function goBack(){
+  if(document.getElementById('pdfViewer').classList.contains('show')){ closePdfViewer(); return true; }
   if(document.getElementById('modalOverlay').classList.contains('show')){ closeSheet(); return true; }
   if(onScreen('screen-setup') && !Store.isConfigured()) return false;
   if(onScreen('screen-settings') || onScreen('screen-setup')){
@@ -1667,6 +1701,8 @@ function setJobHeader(){
 async function openJob(job){
   AppState.job = Object.assign({}, job);
   AppState.yard = null;
+  if(AppState.pdf && AppState.pdf.destroy) AppState.pdf.destroy();
+  AppState.pdf = null;
   AppState.state = null;
   AppState.profileFilter = null;
   setPaint(null);
@@ -1721,9 +1757,10 @@ async function loadYardList(att){
     yard.fileName = att.name;
     if(yard.totalQty !== null){
       const sum = yard.items.reduce((s, it) => s + it.qty, 0);
-      if(sum !== yard.totalQty) toast('Read ' + sum + ' pcs but the yard list total says ' + yard.totalQty + '. Check the list.', 'err');
+      if(sum !== yard.totalQty) toast('Read ' + sum + ' pcs but the yard list total says ' + yard.totalQty + '. Tap Yard list to check it.', 'err');
     }
     AppState.yard = yard;
+    AppState.pdf = pdf;
     job.jobNo = yard.jobNo;
     job.yardZone = yard.zone;
     AppState.state = replayEvents(events.concat(pendingEventsFor(job.workOrderId)));
@@ -2004,7 +2041,8 @@ function openItemSheet(it){
     '<div class="sheet-section"><div class="lbl">Colour</div><div class="sheet-line" id="sColours" style="flex-wrap:wrap;">' +
       PAINT_COLOURS.map(c => '<button class="swatch" data-col="' + c.key + '" title="' + c.key + '" style="background:' + c.accent + ';"></button>').join('') +
       '<button class="swatch eraser" data-col="" title="No colour">&#10005;</button></div><div id="sColNote"></div></div>' +
-    '<div class="btn-row" style="margin-top:6px;"><button class="btn outline" data-a="close">Close</button><button class="btn secondary" data-a="save">Save done</button></div>');
+    '<button class="btn outline" style="margin-top:6px;" data-a="pdf">&#128196; Show in yard list (page ' + it.page + ')</button>' +
+    '<div class="btn-row" style="margin-top:10px;"><button class="btn outline" data-a="close">Close</button><button class="btn secondary" data-a="save">Save done</button></div>');
   const paint = () => {
     const split = splitOf(it);
     const cur = !split.length ? '' : split.length === 1 && split[0].n === it.qty ? split[0].key : null;
@@ -2027,6 +2065,7 @@ function openItemSheet(it){
   on('t+', () => { to = Math.min(it.qty, to + 1); });
   sheet.querySelectorAll('[data-col]').forEach(b => b.onclick = () => { setColours(it, b.dataset.col ? { [b.dataset.col]: it.qty } : {}); paint(); renderItems(); });
   sheet.querySelector('[data-a=close]').onclick = closeSheet;
+  sheet.querySelector('[data-a=pdf]').onclick = () => { setDone(it, done); closeSheet(); renderItems(); openPdfViewer(it); };
   sheet.querySelector('[data-a=save]').onclick = () => { setDone(it, done); closeSheet(); renderItems(); };
   sheet.querySelector('[data-a=print]').onclick = () => {
     setDone(it, done);
@@ -2035,6 +2074,107 @@ function openItemSheet(it){
   };
   paint();
 }
+
+/* =========================================================================
+   YARD LIST VIEWER
+   The PDF the list was read from, drawn with pdf.js, to check the app read it
+   right. Opened from an item, the page scrolls to that line and it's boxed.
+   Zoom with the buttons or a two-finger pinch.
+   ========================================================================= */
+const PdfViewer = { zoom: 1, target: null, token: null };
+function openPdfViewer(target){
+  if(!AppState.pdf) return;
+  PdfViewer.target = target && target.page ? target : null;
+  PdfViewer.zoom = 1;
+  document.getElementById('pvName').textContent = AppState.yard.fileName || 'Yard list';
+  const n = AppState.pdf.numPages;
+  document.getElementById('pvSub').textContent = n + ' page' + (n === 1 ? '' : 's') +
+    (PdfViewer.target ? ' · ' + target.mark + ' is boxed on page ' + target.page : '');
+  document.getElementById('pdfViewer').classList.add('show');
+  renderPdfPages(true);
+}
+function closePdfViewer(){
+  PdfViewer.token = null;
+  document.getElementById('pdfViewer').classList.remove('show');
+  document.getElementById('pvPages').innerHTML = '';
+}
+async function renderPdfPages(scrollToTarget){
+  const wrap = document.getElementById('pvPages');
+  const pdf = AppState.pdf;
+  const token = PdfViewer.token = {};
+  const keep = wrap.scrollHeight ? { top: wrap.scrollTop / wrap.scrollHeight, left: wrap.scrollLeft / Math.max(1, wrap.scrollWidth) } : null;
+  document.getElementById('pvZoom').textContent = Math.round(PdfViewer.zoom * 100) + '%';
+  const fitWidth = Math.max(300, (wrap.clientWidth || 800) - 24);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const frag = document.createDocumentFragment();
+  let hl = null;
+  for(let n = 1; n <= pdf.numPages; n++){
+    const page = await pdf.getPage(n);
+    if(PdfViewer.token !== token) return;
+    const scale = fitWidth / page.getViewport({ scale: 1 }).width * PdfViewer.zoom;
+    const vp = page.getViewport({ scale });
+    const div = document.createElement('div');
+    div.className = 'pv-page';
+    div.dataset.page = n;
+    div.style.width = vp.width + 'px';
+    div.style.height = vp.height + 'px';
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.floor(vp.width * dpr);
+    canvas.height = Math.floor(vp.height * dpr);
+    canvas.style.width = vp.width + 'px';
+    canvas.style.height = vp.height + 'px';
+    div.appendChild(canvas);
+    const ctx = canvas.getContext ? canvas.getContext('2d') : null;
+    if(ctx && page.render) page.render({ canvasContext: ctx, viewport: page.getViewport({ scale: scale * dpr }) }).promise.catch(() => {});
+    const t = PdfViewer.target;
+    if(t && t.page === n && t.y != null){
+      // y is the text baseline: box from a little below it to the cap height.
+      const top = vp.convertToViewportPoint(0, t.y + t.h * 1.05)[1];
+      const bottom = vp.convertToViewportPoint(0, t.y - t.h * 0.45)[1];
+      hl = document.createElement('div');
+      hl.className = 'pv-hl';
+      hl.style.top = Math.min(top, bottom) + 'px';
+      hl.style.height = Math.abs(bottom - top) + 'px';
+      div.appendChild(hl);
+    }
+    frag.appendChild(div);
+  }
+  wrap.innerHTML = '';
+  wrap.appendChild(frag);
+  if(scrollToTarget && hl) wrap.scrollTop = hl.parentNode.offsetTop + hl.offsetTop - wrap.clientHeight / 3;
+  else if(scrollToTarget) wrap.scrollTop = 0;
+  else if(keep){ wrap.scrollTop = keep.top * wrap.scrollHeight; wrap.scrollLeft = keep.left * wrap.scrollWidth; }
+}
+function setPdfZoom(z){
+  z = Math.max(0.5, Math.min(4, z));
+  if(Math.abs(z - PdfViewer.zoom) < 0.01) return;
+  PdfViewer.zoom = z;
+  renderPdfPages(false);
+}
+document.getElementById('btnViewPdf').addEventListener('click', () => openPdfViewer(null));
+document.getElementById('pvClose').addEventListener('click', closePdfViewer);
+document.getElementById('pvIn').addEventListener('click', () => setPdfZoom(PdfViewer.zoom * 1.25));
+document.getElementById('pvOut').addEventListener('click', () => setPdfZoom(PdfViewer.zoom / 1.25));
+document.getElementById('pvFit').addEventListener('click', () => setPdfZoom(1));
+// Two-finger pinch: the pages stretch live, then redraw sharp at the new zoom.
+(function(){
+  const wrap = document.getElementById('pvPages');
+  let start = 0, ratio = 1;
+  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  wrap.addEventListener('touchstart', e => { if(e.touches.length === 2){ start = dist(e.touches); ratio = 1; } }, { passive: true });
+  wrap.addEventListener('touchmove', e => {
+    if(e.touches.length !== 2 || !start) return;
+    e.preventDefault();
+    ratio = dist(e.touches) / start;
+    wrap.querySelectorAll('.pv-page').forEach(p => { p.style.transform = 'scale(' + ratio + ')'; });
+  }, { passive: false });
+  wrap.addEventListener('touchend', e => {
+    if(!start || e.touches.length) return;
+    start = 0;
+    wrap.querySelectorAll('.pv-page').forEach(p => { p.style.transform = ''; });
+    setPdfZoom(PdfViewer.zoom * ratio);
+  });
+})();
 
 /* =========================================================================
    SESSIONS (Start Job / Finish session), like the Frame Checklist

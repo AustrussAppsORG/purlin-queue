@@ -74,6 +74,15 @@ Job Info File, printed to PDF. Parsed with pdf.js 3.11.174 (cdnjs).
 - Weights per item are **estimates**: the PDF's Total Weight shared in
   proportion to metres × section depth × gauge.
 
+## Yard list viewer
+
+**Yard list** on the Items screen opens the PDF the list was read from (kept
+as `AppState.pdf`), drawn with pdf.js, so the operator can check the app read
+it right. **Show in yard list** in an item's sheet opens it at that line with
+an orange box: each item keeps its `page`, baseline `y` and text height `h`
+from parsing. Zoom with +/−/Fit or a two-finger pinch; Close or Android back
+shuts it.
+
 ## Supabase
 
 Project `vrhapkrtbxcccmbnjkco` (shared with frame-ticker). Table
@@ -105,7 +114,8 @@ has **+1** on the left and **Add all** on the right:
   it moves the whole line; on a line already all that colour it undoes.
 - +1 colours one uncoloured piece, or takes one from the colour with the most,
   so "Add all blue, then +1 +1 green" gives 8 blue / 2 green.
-- Split rows are shaded in equal bands (halves, thirds, quarters) with a note
+- Split rows are shaded in equal bands across the row (halves, thirds,
+  quarters), split on a slant (`COLOUR_SLANT`), with a note
   like "8/10 blue · 2/10 green". Helpers are DOM-free (`colourSplit`,
   `colourAddOne`, `colourAll`, `colourBackground`) and unit tested.
 - Saved as `set_colour` with `data.colours` = pieces per colour. Older rows
