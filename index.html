@@ -205,6 +205,17 @@
   .chip-row button.active{background:var(--charcoal);border-color:var(--charcoal);color:#fff;}
   .chip-row button.active .c{color:#CFCAC3;}
   .chip-row button.all-done{border-color:var(--good);}
+  .paint-bar{display:flex;align-items:center;gap:10px;overflow-x:auto;padding:8px 14px;background:var(--card);border-bottom:1px solid var(--line);}
+  .paint-bar .lbl{font-size:13px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;flex-shrink:0;}
+  .swatch{flex-shrink:0;width:42px;height:42px;border-radius:50%;border:3px solid transparent;box-shadow:0 0 0 1px rgba(0,0,0,.12);font-size:18px;font-weight:800;color:var(--muted);}
+  .swatch.active{border-color:var(--charcoal);transform:scale(1.12);box-shadow:0 0 0 2px #fff,0 0 0 4px var(--charcoal);}
+  .swatch.eraser{background:#fff;border:2px dashed #B9B3AB;}
+  .swatch.eraser.active{border:3px solid var(--charcoal);}
+  .paint-bar .hint{font-size:13px;color:var(--muted);font-weight:600;white-space:nowrap;flex-shrink:0;}
+  .paint-bar .grow{flex:1;}
+  .paint-bar .clear{flex-shrink:0;min-height:42px;padding:0 14px;border:2px solid var(--line);border-radius:11px;background:#fff;font-size:13px;font-weight:800;color:var(--text);}
+  body.paint-mode #itemList .item-row{cursor:crosshair;}
+  .cdot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:7px;vertical-align:middle;}
   .group-header{
     display:flex;justify-content:space-between;align-items:baseline;gap:10px;
     padding:12px 14px 8px;background:var(--bg);border-bottom:2px solid var(--orange);
@@ -391,6 +402,7 @@
           <button data-status="done">Done</button>
           <button data-status="all">All</button>
         </div>
+        <div class="paint-bar" id="paintBar"></div>
       </div>
       <div id="itemList"></div>
       <div id="itemsFooter">
@@ -405,6 +417,7 @@
           <h2>Build a pack</h2>
           <p class="sub" style="margin-bottom:8px;">Tap + to add pieces, then Create pack. The pack label prints straight away.</p>
           <div class="chip-row" id="packProfileChips" style="padding:0 0 10px;border:none;"></div>
+          <div class="chip-row" id="packColourChips" style="padding:0 0 10px;border:none;display:none;"></div>
           <div id="packAvailList"></div>
         </div>
         <div class="card">
@@ -737,14 +750,31 @@ async function extractYardList(pdfDoc){
      print         data {kind, labels}            label history only
    Append-only means two tablets can't overwrite each other's rows, and the
    whole history of a job is kept. */
+// Row highlight colours, same set as the old purlin-operator page. The
+// operator paints lines to plan runs and packs; the pack builder can filter on
+// them.
+const PAINT_COLOURS = [
+  { key: 'green',  bg: '#dcf5df', accent: '#2e7d32' },
+  { key: 'blue',   bg: '#dce9fb', accent: '#1a5fb4' },
+  { key: 'yellow', bg: '#fdf3c9', accent: '#a3790a' },
+  { key: 'purple', bg: '#ecdcfb', accent: '#7b3ff2' },
+  { key: 'pink',   bg: '#fde0ec', accent: '#c2185b' },
+  { key: 'teal',   bg: '#d7f5f0', accent: '#0f766e' },
+  { key: 'red',    bg: '#fbdcdc', accent: '#c0392b' }
+];
+function paintColour(key){ return PAINT_COLOURS.find(c => c.key === key) || null; }
+
 function replayEvents(events){
-  const state = { done: {}, packs: [], sessions: [], openSession: null, prints: 0 };
+  const state = { done: {}, colour: {}, packs: [], sessions: [], openSession: null, prints: 0 };
   const sorted = events.slice().sort((a, b) => (a.id || 0) - (b.id || 0) ||
     String(a.created_at || '').localeCompare(String(b.created_at || '')));
   const packsByNo = {};
   sorted.forEach(e => {
     const d = e.data || {};
     if(e.event === 'set_done' && e.item_key) state.done[e.item_key] = Math.max(0, parseInt(d.done, 10) || 0);
+    else if(e.event === 'set_colour' && e.item_key){
+      if(paintColour(d.colour)) state.colour[e.item_key] = d.colour; else delete state.colour[e.item_key];
+    }
     else if(e.event === 'pack_create' && d.number) packsByNo[d.number] = { number: d.number, contents: d.contents || [], createdAt: e.created_at };
     else if(e.event === 'pack_delete' && d.number) delete packsByNo[d.number];
     else if(e.event === 'session_end') state.sessions.push(Object.assign({ savedAt: e.created_at }, d));
@@ -927,6 +957,8 @@ const AppState = {
   profileFilter: null,
   statusFilter: 'todo',
   packProfileFilter: null,
+  packColourFilter: 'all', // 'all' | 'none' | a PAINT_COLOURS key
+  paint: null,        // active paint colour key, 'erase', or null
   staged: {}          // item key -> qty, while building a pack
 };
 
@@ -1335,7 +1367,7 @@ function setJobTabsEnabled(on){
 function goTab(tab){
   if(tab === 'jobs'){ showScreen('screen-jobs'); renderJobList(); }
   else if(tab === 'items'){ showScreen('screen-items'); renderItems(); }
-  else if(tab === 'packs'){ showScreen('screen-packs'); renderPacks(); }
+  else if(tab === 'packs'){ showScreen('screen-packs'); autoPackColourFilter(); renderPacks(); }
   document.getElementById('btnBack').style.visibility = tab === 'jobs' ? 'hidden' : 'visible';
   setActiveTab(tab);
 }
@@ -1532,6 +1564,8 @@ async function openJob(job){
   AppState.state = null;
   AppState.profileFilter = null;
   AppState.packProfileFilter = null;
+  AppState.packColourFilter = 'all';
+  setPaint(null);
   AppState.staged = {};
   AppState.statusFilter = 'todo';
   setJobHeader();
@@ -1656,6 +1690,7 @@ function renderItems(){
   chips.querySelectorAll('button').forEach(b => b.onclick = () => { AppState.profileFilter = b.dataset.p || null; renderItems(); });
   document.querySelectorAll('#statusChips button').forEach(b => b.classList.toggle('active', b.dataset.status === AppState.statusFilter));
 
+  renderPaintBar();
   const list = document.getElementById('itemList');
   const shown = filteredItems();
   if(!shown.length){
@@ -1692,6 +1727,8 @@ function itemRow(it){
   const full = d >= it.qty;
   const row = document.createElement('div');
   row.className = 'item-row' + (full ? ' done' : d ? ' part' : '');
+  const col = colourOf(it);
+  if(col){ row.style.background = col.bg; row.style.boxShadow = 'inset 6px 0 0 ' + col.accent; }
   row.innerHTML =
     '<div class="check">' + (full ? '&#10003;' : d ? d : '') + '</div>' +
     '<div class="info">' +
@@ -1707,11 +1744,55 @@ function itemRow(it){
     e.stopPropagation();
     if(full) openItemSheet(it); else printItem(it, d + 1, it.qty, true);
   };
-  row.onclick = () => openItemSheet(it);
+  row.onclick = () => { if(AppState.paint) paintItem(it); else openItemSheet(it); };
   return row;
 }
 
 document.querySelectorAll('#statusChips button').forEach(b => b.addEventListener('click', () => { AppState.statusFilter = b.dataset.status; renderItems(); }));
+
+/* Row highlighting (paint mode), like the old purlin-operator page: pick a
+   colour, then tap rows to colour them. Tap again to undo. Saved to Supabase
+   so every tablet sees the same colours. */
+function colourOf(it){ return paintColour(AppState.state && AppState.state.colour[it.key]); }
+function setColour(it, key){
+  key = paintColour(key) ? key : null;
+  if((AppState.state.colour[it.key] || null) === key) return;
+  if(key) AppState.state.colour[it.key] = key; else delete AppState.state.colour[it.key];
+  recordEvent('set_colour', it.key, { colour: key, mark: it.mark });
+}
+function setPaint(key){
+  AppState.paint = key;
+  document.body.classList.toggle('paint-mode', !!key);
+}
+function paintItem(it){
+  const cur = AppState.state.colour[it.key] || null;
+  setColour(it, AppState.paint === 'erase' || cur === AppState.paint ? null : AppState.paint);
+  renderItems();
+}
+function renderPaintBar(){
+  const el = document.getElementById('paintBar');
+  const p = AppState.paint;
+  const any = AppState.yard.items.some(it => colourOf(it));
+  el.innerHTML = '<span class="lbl">Colour</span>' +
+    PAINT_COLOURS.map(c => '<button class="swatch' + (p === c.key ? ' active' : '') + '" data-c="' + c.key + '" title="' + c.key + '" style="background:' + c.accent + ';"></button>').join('') +
+    '<button class="swatch eraser' + (p === 'erase' ? ' active' : '') + '" data-c="erase" title="Eraser">&#10005;</button>' +
+    '<span class="hint">' + (p ? (p === 'erase' ? 'Tap rows to clear their colour' : 'Tap rows to colour them, tap again to undo') : 'Pick a colour, then tap rows') + '</span>' +
+    '<span class="grow"></span>' +
+    (p ? '<button class="clear" data-c="done">Done</button>' : '') +
+    (any ? '<button class="clear" data-c="clear">Clear all</button>' : '');
+  el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => {
+    const c = b.dataset.c;
+    if(c === 'clear') return clearAllColours();
+    setPaint(c === 'done' || AppState.paint === c ? null : c);
+    renderPaintBar();
+  });
+}
+function clearAllColours(){
+  const coloured = AppState.yard.items.filter(it => colourOf(it));
+  if(!coloured.length) return;
+  confirmSheet('Clear all colours?', 'Removes the colour from all ' + coloured.length + ' coloured line' + (coloured.length === 1 ? '' : 's') + ' in this job, on every tablet.',
+    'Clear all', () => { coloured.forEach(it => setColour(it, null)); setPaint(null); renderItems(); toast('Colours cleared', 'ok'); }, true);
+}
 
 function setDone(it, n){
   n = Math.max(0, Math.min(it.qty, n));
@@ -1782,8 +1863,13 @@ function openItemSheet(it){
       '<span>From</span><div class="stepper"><button data-a="f-">&minus;</button><span class="v" id="sFrom"></span><button data-a="f+">+</button></div>' +
       '<span>to</span><div class="stepper"><button data-a="t-">&minus;</button><span class="v" id="sTo"></span><button data-a="t+">+</button></div>' +
     '</div><button class="btn" style="margin-top:12px;" data-a="print"></button></div>' +
+    '<div class="sheet-section"><div class="lbl">Colour</div><div class="sheet-line" id="sColours" style="flex-wrap:wrap;">' +
+      PAINT_COLOURS.map(c => '<button class="swatch" data-col="' + c.key + '" title="' + c.key + '" style="background:' + c.accent + ';"></button>').join('') +
+      '<button class="swatch eraser" data-col="" title="No colour">&#10005;</button></div></div>' +
     '<div class="btn-row" style="margin-top:6px;"><button class="btn outline" data-a="close">Close</button><button class="btn secondary" data-a="save">Save done</button></div>');
   const paint = () => {
+    const cur = AppState.state.colour[it.key] || '';
+    sheet.querySelectorAll('[data-col]').forEach(b => b.classList.toggle('active', b.dataset.col === cur));
     sheet.querySelector('#sDone').textContent = done;
     sheet.querySelector('#sFrom').textContent = from;
     sheet.querySelector('#sTo').textContent = to;
@@ -1799,6 +1885,7 @@ function openItemSheet(it){
   on('f+', () => { from = Math.min(to, from + 1); });
   on('t-', () => { to = Math.max(from, to - 1); });
   on('t+', () => { to = Math.min(it.qty, to + 1); });
+  sheet.querySelectorAll('[data-col]').forEach(b => b.onclick = () => { setColour(it, b.dataset.col || null); paint(); renderItems(); });
   sheet.querySelector('[data-a=close]').onclick = closeSheet;
   sheet.querySelector('[data-a=save]').onclick = () => { setDone(it, done); closeSheet(); renderItems(); };
   sheet.querySelector('[data-a=print]').onclick = () => {
@@ -1877,16 +1964,21 @@ function renderPacks(){
     profs.map(p => '<button data-p="' + escapeHtml(p) + '" class="' + (AppState.packProfileFilter === p ? 'active' : '') + '">' + escapeHtml(p) + '</button>').join('');
   chips.querySelectorAll('button').forEach(b => b.onclick = () => { AppState.packProfileFilter = b.dataset.p || null; renderPacks(); });
 
+  renderPackColourChips();
   const avail = document.getElementById('packAvailList');
-  const rows = items.filter(it => (!AppState.packProfileFilter || profileLabel(it) === AppState.packProfileFilter) &&
-    (it.qty - packedQty(AppState.state.packs, it.key) > 0));
-  avail.innerHTML = rows.length ? '' : '<p class="sub" style="margin:8px 0 0;">Every piece is in a pack.</p>';
+  const unpacked = packColourPool();
+  const cf = AppState.packColourFilter;
+  const rows = unpacked.filter(it => cf === 'all' || (cf === 'none' ? !colourOf(it) : AppState.state.colour[it.key] === cf));
+  avail.innerHTML = rows.length ? '' : '<p class="sub" style="margin:8px 0 0;">' +
+    (unpacked.length ? 'Nothing unpacked in this colour. Pick another filter above.' : 'Every piece is in a pack.') + '</p>';
   rows.forEach(it => {
     const st = AppState.staged[it.key] || 0;
     const left = availableFor(it);
     const div = document.createElement('div');
     div.className = 'pack-avail';
-    div.innerHTML = '<div class="info"><div class="m">' + escapeHtml(it.mark) + '</div><div class="s">' + Math.round(it.length) + ' mm &middot; ' +
+    const col = colourOf(it);
+    if(col){ div.style.background = col.bg; div.style.boxShadow = 'inset 6px 0 0 ' + col.accent; div.style.paddingLeft = '14px'; }
+    div.innerHTML = '<div class="info"><div class="m">' + (col ? '<span class="cdot" style="background:' + col.accent + ';"></span>' : '') + escapeHtml(it.mark) + '</div><div class="s">' + Math.round(it.length) + ' mm &middot; ' +
       escapeHtml(profileLabel(it)) + ' &middot; ' + left + ' not packed &middot; ' + doneOf(it) + '/' + it.qty + ' done</div></div>' +
       '<div class="stepper"><button data-a="-">&minus;</button><span class="v">' + st + '</span><button data-a="+">+</button>' +
       '<button class="all" data-a="all">All</button></div>';
@@ -1912,7 +2004,8 @@ function renderPacks(){
     div.className = 'pack-card';
     div.innerHTML = '<div class="info"><div class="t">Pack ' + p.number + '</div><div class="s">' + pcs + ' pcs &middot; approx ' +
       Math.round(packKg(p)) + ' kg' + (p.createdAt ? ' &middot; ' + escapeHtml(formatDate(p.createdAt) + ' ' + formatTime(p.createdAt)) : '') + '</div>' +
-      '<div class="c">' + p.contents.map(c => escapeHtml(c.mark) + ' &times;' + c.qty).join(', ') + '</div></div>' +
+      '<div class="c">' + p.contents.map(c => { const col = paintColour(AppState.state.colour[c.key]);
+        return (col ? '<span class="cdot" style="background:' + col.accent + ';"></span>' : '') + escapeHtml(c.mark) + ' &times;' + c.qty; }).join(', ') + '</div></div>' +
       '<div class="acts"><button class="pr" data-a="print">Print</button><button data-a="del">Delete</button></div>';
     div.querySelector('[data-a=print]').onclick = () => printPack(p);
     div.querySelector('[data-a=del]').onclick = () => confirmSheet('Delete pack ' + p.number + '?', 'Its pieces go back to not packed. The label already printed should be thrown away.',
@@ -1923,6 +2016,41 @@ function renderPacks(){
       }, true);
     list.appendChild(div);
   });
+}
+
+// Unpacked lines, profile filter applied. The colour filter works on these.
+function packColourPool(){
+  return AppState.yard.items.filter(it => (!AppState.packProfileFilter || profileLabel(it) === AppState.packProfileFilter) &&
+    it.qty - packedQty(AppState.state.packs, it.key) > 0);
+}
+// Opening Packs with nothing staged: if the operator is painting with a colour
+// that's on unpacked lines, or only one colour is in use, start on it. Same
+// rule as the old page.
+function autoPackColourFilter(){
+  if(!AppState.yard || stagedTotal()) return;
+  const present = [...new Set(packColourPool().map(it => AppState.state.colour[it.key]).filter(paintColour))];
+  if(AppState.paint && present.includes(AppState.paint)) AppState.packColourFilter = AppState.paint;
+  else if(present.length === 1) AppState.packColourFilter = present[0];
+  else AppState.packColourFilter = 'all';
+}
+function renderPackColourChips(){
+  const el = document.getElementById('packColourChips');
+  const pool = packColourPool();
+  const present = PAINT_COLOURS.filter(c => pool.some(it => AppState.state.colour[it.key] === c.key));
+  const none = pool.filter(it => !colourOf(it)).length;
+  let cf = AppState.packColourFilter;
+  if(!present.length || (cf === 'none' && !none) || (cf !== 'all' && cf !== 'none' && !present.some(c => c.key === cf))) cf = AppState.packColourFilter = 'all';
+  el.style.display = present.length ? 'flex' : 'none';
+  if(!present.length){ el.innerHTML = ''; return; }
+  el.innerHTML = '<button data-cf="all" class="' + (cf === 'all' ? 'active' : '') + '">All colours<span class="c">' + pool.length + '</span></button>' +
+    present.map(c => {
+      const n = pool.filter(it => AppState.state.colour[it.key] === c.key).length;
+      const on = cf === c.key;
+      return '<button data-cf="' + c.key + '" style="border-color:' + c.accent + ';' + (on ? 'background:' + c.accent + ';color:#fff;' : 'color:' + c.accent + ';') + '">' +
+        '<span class="cdot" style="background:' + (on ? '#fff' : c.accent) + ';"></span>' + c.key + '<span class="c"' + (on ? ' style="color:#fff;"' : '') + '>' + n + '</span></button>';
+    }).join('') +
+    (none ? '<button data-cf="none" class="' + (cf === 'none' ? 'active' : '') + '">No colour<span class="c">' + none + '</span></button>' : '');
+  el.querySelectorAll('button').forEach(b => b.onclick = () => { AppState.packColourFilter = b.dataset.cf; renderPacks(); });
 }
 
 function packKg(p){
