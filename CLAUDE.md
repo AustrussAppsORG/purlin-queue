@@ -102,29 +102,36 @@ wait in the outbox and are retried; the pill in the top bar shows the count.
 
 ## Colours and packs
 
-Carried over from the old `purlin-operator.html`: the operator picks one of 7
-colours (or the eraser) on the Items screen to plan runs and packs. Colours
-are shared via Supabase.
+**Colour means done.** The colour is the pack being filled: every piece made
+is in a colour, or `plain` (grey) when made with no colour picked.
+`state.done[key]` is how many are made; `state.colour[key]` says how many of
+those are in which colour and is capped at done (`piecesSplit`, `cappedMap`).
+Both events are written together (`setPieces`); lowering done shrinks the
+colours to fit. The bay asked for this (Dec 2026): a separate tick and colour
+were confusing. The Items list defaults to **All**, not To do.
 
-A line's pieces can be split across colours, so one stack can go into more
-than one pack (Nick adding a couple onto another pack). In paint mode each row
-has **+1** on the left and **Add all** on the right:
+With a colour picked, each row has **+1** on the left and, on the right,
+**Print N** (prints the rest and makes them in that colour) or, once all are
+made, **Add all** / **Undo**. Tapping the row makes the rest in that colour
+without printing. DOM-free and unit tested:
 
-- Add all gives the uncoloured pieces to the colour; on a fully coloured line
-  it moves the whole line; on a line already all that colour it undoes.
-- +1 colours one uncoloured piece, or takes one from the colour with the most,
-  so "Add all blue, then +1 +1 green" gives 8 blue / 2 green.
-- Split rows are shaded in equal bands across the row (halves, thirds,
-  quarters), split on a slant (`COLOUR_SLANT`), with a note
-  like "8/10 blue · 2/10 green". Helpers are DOM-free (`colourSplit`,
-  `colourAddOne`, `colourAll`, `colourBackground`) and unit tested.
-- Saved as `set_colour` with `data.colours` = pieces per colour. Older rows
-  with `data.colour` (whole line) replay as `{colour: null}`, meaning all
-  pieces not given another colour.
+- `piecesAddOne`: one more made in the colour; if all are made, one moves to
+  it (a plain one first, else from the colour with the most), so "tap the
+  row in blue, then +1 +1 green" gives 10 blue / 2 green.
+- `piecesAddAll`: the rest (and plain ones) made in the colour; all already
+  that colour takes the colour off, the pieces stay made.
+- `piecesDoneTo`: printing labels from..to makes them in the colour or plain.
+- The eraser and Clear all take colours off only; pieces stay done. The tick
+  (no colour picked) still marks a line all done (plain) or not done.
+- Rows are shaded in equal bands across the row (colours, plain, then white
+  for pieces not made yet), split on a slant (`COLOUR_SLANT`), with a note
+  like "10/12 blue · 2/12 green". Saved as `set_colour` with `data.colours`;
+  older whole-line rows replay as `{colour: null}`.
 
 In the pack sheet, a colour filter's **All** adds that colour's pieces, and
-the pack line remembers the colour (`contents[].colour`). Pack cards show
-"R116 ×2 of 10" for part of a line.
+the pack line remembers the colour (`contents[].colour`); packing pieces not
+yet made makes them in that colour. Pack cards show "R116 ×2 of 10" for part
+of a line.
 
 On a landscape tablet (1000px and wider) the packs panel sits to the right of
 the item list, each scrolling on its own, and the Packs tab is hidden. In
