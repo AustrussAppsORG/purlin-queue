@@ -232,7 +232,10 @@
   .pv-page{position:relative;margin:0 auto 12px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.4);transform-origin:0 0;}
   .pv-page canvas{display:block;}
   .pv-hl{position:absolute;left:0;right:0;background:rgba(242,107,34,.22);border:3px solid var(--orange);border-radius:4px;pointer-events:none;}
-  .shaded{background:var(--shade) !important;}
+  /* Longhand properties, not the background shorthand: the strip is 6px
+     wide on the left, the slanted bands fill the row. */
+  .shaded{background-image:var(--shade) !important;background-size:6px 100%, 100% 100% !important;background-repeat:no-repeat !important;background-position:left top, left top !important;}
+  .shaded.strip-only{background-size:6px 100% !important;}
   .cnote{display:inline-flex;flex-wrap:wrap;gap:4px 10px;margin-top:5px;padding:3px 8px;border-radius:6px;background:rgba(255,255,255,.75);font-size:13px;font-weight:800;color:var(--text);}
   .cnote .cdot{width:10px;height:10px;margin-right:5px;}
   .paint-one{flex-shrink:0;width:64px;min-height:56px;border-radius:12px;border:3px solid;background:#fff;font-size:18px;font-weight:800;}
@@ -530,6 +533,7 @@
           <div class="kv"><div class="k">Worker URL</div><div id="workerUrlStatus">Not set</div></div>
           <div class="kv"><div class="k">App key</div><div id="appKeyStatus">Not set</div></div>
           <div class="kv"><div class="k">This tablet</div><div id="deviceIdStatus"></div></div>
+          <div class="kv"><div class="k">App version</div><div id="appVersion"></div></div>
           <button class="btn outline" style="margin-top:12px;" id="btnChangeToken">Change connection</button>
         </div>
         <div class="card">
@@ -575,6 +579,9 @@
 /* =========================================================================
    CONFIG
    ========================================================================= */
+// Shown in Settings, to check which version a tablet has loaded.
+const APP_VERSION = '2026-12-08a';
+
 const CONFIG = {
   // "Purlin - Work Orders" report: every Purlins work order on the Work Order
   // sheet, in the order the office keeps it. This is the bay's schedule.
@@ -870,11 +877,17 @@ function colourAll(map, qty, key){
 // quarters) split on a slant, with a matching strip down the left edge. The
 // counts go in the note.
 const COLOUR_SLANT = '110deg';
+// Returns two background-image layers: the left strip, then the slanted
+// bands. Every stop is written out in full ("c 0%, c 50%") rather than the
+// short "c 0% 50%", which older tablet browsers drop.
+function colourStops(colours){
+  const w = 100 / colours.length;
+  return colours.map((c, i) => c + ' ' + (i * w) + '%, ' + c + ' ' + ((i + 1) * w) + '%').join(', ');
+}
 function colourBackground(split){
   if(!split.length) return '';
-  const w = 100 / split.length;
-  const stops = prop => split.map((x, i) => x[prop] + ' ' + (i * w) + '% ' + ((i + 1) * w) + '%').join(', ');
-  return 'linear-gradient(to bottom, ' + stops('accent') + ') left top / 6px 100% no-repeat, linear-gradient(' + COLOUR_SLANT + ', ' + stops('bg') + ')';
+  return 'linear-gradient(to bottom, ' + colourStops(split.map(x => x.accent)) + '), ' +
+    'linear-gradient(' + COLOUR_SLANT + ', ' + colourStops(split.map(x => x.bg)) + ')';
 }
 
 function replayEvents(events){
@@ -1520,6 +1533,7 @@ document.getElementById('btnSettings').addEventListener('click', () => {
   document.getElementById('workerUrlStatus').textContent = Store.getWorkerUrl() || 'Not set';
   document.getElementById('appKeyStatus').textContent = Store.getAppKey() ? 'Saved on this tablet' : 'Not set';
   document.getElementById('deviceIdStatus').textContent = Store.deviceId();
+  document.getElementById('appVersion').textContent = APP_VERSION;
   const cfg = Store.getLabelCfg();
   document.getElementById('labelW').value = cfg.widthMm;
   document.getElementById('labelH').value = cfg.heightMm;
@@ -2276,7 +2290,8 @@ function renderPacks(){
     div.className = 'pack-card';
     if(cols.length){
       div.classList.add('shaded');
-      div.style.setProperty('--shade', 'linear-gradient(to bottom, ' + cols.map((c, i) => c.accent + ' ' + (i * 100 / cols.length) + '% ' + ((i + 1) * 100 / cols.length) + '%').join(', ') + ') left top / 6px 100% no-repeat, var(--bg)');
+      div.classList.add('strip-only');
+      div.style.setProperty('--shade', 'linear-gradient(to bottom, ' + colourStops(cols.map(c => c.accent)) + ')');
     }
     div.innerHTML = '<div class="info"><div class="t">Pack ' + p.number + '</div><div class="s">' + pcs + ' pcs &middot; approx ' +
       Math.round(packKg(p)) + ' kg' + (p.createdAt ? ' &middot; ' + escapeHtml(formatDate(p.createdAt) + ' ' + formatTime(p.createdAt)) : '') + '</div>' +

@@ -198,9 +198,9 @@ eq(api.parseSize('EC250 x 2.40 BMT'), { profile: 'EC250', gauge: '2.4' }, 'parse
   eq(m, { green: 2, blue: 8 }, '+1 on a fully blue line splits pieces off to green');
   eq(api.colourAddOne({ blue: 10 }, 10, 'blue'), { blue: 10 }, '+1 of the same colour on a full line does nothing');
   const bg = api.colourBackground(api.colourSplit({ blue: 8, green: 2 }, 10));
-  check(bg.includes('#dcf5df 0% 50%') && bg.includes('#dce9fb 50% 100%'), 'two colours shade half and half');
+  check(bg.includes('#dcf5df 0%, #dcf5df 50%, #dce9fb 50%, #dce9fb 100%') && bg.includes('110deg'), 'two colours shade half and half');
   const bg4 = api.colourBackground(api.colourSplit({ green: 1, blue: 1, yellow: 1, red: 1 }, 4));
-  check(bg4.includes('25% 50%') && bg4.includes('75% 100%'), 'four colours shade in quarters');
+  check(bg4.includes('25%, ') && bg4.includes('75%, '), 'four colours shade in quarters');
 }
 {
   const now = Date.parse('2026-12-07T10:00:00Z');

@@ -214,7 +214,7 @@ await settle();
 const lastCol = posted.filter(e => e.item_key === 'R115' && e.event === 'set_colour').pop();
 check(lastCol && lastCol.data.colours.blue === 10 && lastCol.data.colours.green === 2, 'Add all blue then +1 +1 green splits 10 blue / 2 green (got ' + JSON.stringify(lastCol && lastCol.data) + ')');
 const shade = rowOf('R115').style.getPropertyValue('--shade');
-check(shade.includes('#dcf5df 0% 50%') && shade.includes('#dce9fb 50% 100%'), 'split row shaded half and half');
+check(shade.includes('#dcf5df 0%, #dcf5df 50%, #dce9fb 50%, #dce9fb 100%'), 'split row shaded half and half');
 const note = rowOf('R115').querySelector('.cnote');
 check(note && note.textContent.includes('2/12 green') && note.textContent.includes('10/12 blue'), 'note shows 2/12 green and 10/12 blue (got ' + (note && note.textContent) + ')');
 click($('#paintBar [data-c=done]'));
