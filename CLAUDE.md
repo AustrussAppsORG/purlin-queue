@@ -146,10 +146,10 @@ and prints the pack label.
   Each label is laid out once as boxes in dots (`pieceLabelLayout`,
   `packLabelLayouts`), then drawn as ZPL (`layoutZpl`) and as HTML for the
   print dialog (`layoutHtml`), so the two always match. Rules, unit tested:
-  - a 3 mm margin all round (`LABEL_MARGIN`): the printer can clip the edge,
-    and the job/zone line used to sit 2 mm from the top and go missing;
+  - a 3 mm margin all round (`LABEL_MARGIN`), so nothing sits on the edge;
   - all small text one size, 5 mm (`LABEL_TEXT`), printed twice a couple of
-    dots apart to make it bolder; no finish (GAL);
+    dots apart to make it bolder (the old small text printed faint); no
+    finish (GAL);
   - piece label: JOB + ZONE and n/of along the top, the mark as big as fits,
     any comment, profile + length and the work order along the bottom;
   - pack label: the QR fills the label height on the right (error correction
