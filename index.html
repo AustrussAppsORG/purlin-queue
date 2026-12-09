@@ -2900,7 +2900,7 @@ var qrcode = function() {
    CONFIG
    ========================================================================= */
 // Shown in Settings, to check which version a tablet has loaded.
-const APP_VERSION = '2026-12-09d';
+const APP_VERSION = '2026-12-09e';
 
 const CONFIG = {
   // "Purlin - Work Orders" report: every Purlins work order on the Work Order
@@ -2914,7 +2914,7 @@ const CONFIG = {
   // Plates.pdf". Every one seen (Dec 2026) says "Yard List".
   YARD_LIST_NAME_RE: /yard[\s_\-]*list/i,
   // Smartsheet's own generated PDFs. Never offered as a file to open.
-  EXCLUDED_ATTACHMENT_RE: /^(Cover Page|Pack Label|Mapping)/i,
+  EXCLUDED_ATTACHMENT_RE: /^(Cover Page|Pack Label|Weld Label|Mapping)/i,
   ACTIVE_SESSION_HOURS: 12
 };
 
@@ -2963,9 +2963,20 @@ function groupRows(items){
 }
 
 // pdf.js page -> [{x, y, str, h}] in raw PDF space (y up). Async, needs pdf.js.
+// Positions are as the page is shown, with y going up from the bottom. Some
+// yard lists are saved as portrait pages flagged "turn 90°" (25403 Huntlee,
+// 25363 Calderwood, Nov 2026): the raw text runs up the page, so it's turned
+// back with the page's own viewport. The yard list viewer uses the same
+// coordinates for its orange box.
 async function getPageItems(page){
   const tc = await page.getTextContent();
-  return tc.items.map(it => ({ x: it.transform[4], y: it.transform[5], str: it.str, h: Math.abs(it.transform[3]) }));
+  const vp = page.getViewport ? page.getViewport({ scale: 1 }) : null;
+  return tc.items.map(it => {
+    const t = it.transform, h = Math.hypot(t[2], t[3]);
+    if(!vp) return { x: t[4], y: t[5], str: it.str, h };
+    const [dx, dy] = vp.convertToViewportPoint(t[4], t[5]);
+    return { x: dx, y: vp.height - dy, str: it.str, h };
+  });
 }
 
 // Finds the column header row. Rev. sits 1pt above the rest, so it lands in
@@ -4912,8 +4923,9 @@ async function renderPdfPages(scrollToTarget){
     const t = PdfViewer.target;
     if(t && t.page === n && t.y != null){
       // y is the text baseline: box from a little below it to the cap height.
-      const top = vp.convertToViewportPoint(0, t.y + t.h * 1.05)[1];
-      const bottom = vp.convertToViewportPoint(0, t.y - t.h * 0.45)[1];
+      // t.y is measured up from the bottom of the page as shown (getPageItems).
+      const top = vp.height - (t.y + t.h * 1.05) * scale;
+      const bottom = vp.height - (t.y - t.h * 0.45) * scale;
       hl = document.createElement('div');
       hl.className = 'pv-hl';
       hl.style.top = Math.min(top, bottom) + 'px';
