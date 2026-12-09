@@ -317,6 +317,34 @@ await settle();
 const se = posted.find(e => e.event === 'session_end');
 check(se && se.data.pieces === 12 && Math.abs(se.data.metres - 87.8) < 0.2, 'session_end counts pieces and metres since Start Job (got ' + JSON.stringify(se && se.data) + ')');
 
+console.log('Notes and job times');
+const r118 = () => $$('.item-row').find(r => r.querySelector('.m').textContent === 'R118');
+click(r118());
+$('#modalSheet #sNote').value = 'Two came off bent, recut them tomorrow morning before the truck';
+click($('#modalSheet [data-a=close]'));
+await settle();
+check(posted.some(e => e.event === 'set_note' && e.item_key === 'R118' && /^Two came off bent/.test(e.data.text)), 'item note saved, even when the sheet is closed');
+const un = r118().querySelector('.unote');
+check(un && un.textContent.includes('Two came off bent') && un.textContent.endsWith('\u2026'), 'row shows the note, cut short (got "' + (un && un.textContent) + '")');
+click(r118());
+check($('#modalSheet #sNote').value.startsWith('Two came off bent'), 'note is there next time the sheet opens');
+const nBefore = posted.filter(e => e.event === 'set_note').length;
+click($('#modalSheet [data-a=close]'));
+check(posted.filter(e => e.event === 'set_note').length === nBefore, 'an unchanged note is not saved again');
+check($('#jobNoteLine').style.display === 'none', 'no job note line until there is something to show');
+click($('#btnJobNotes'));
+$('#modalSheet #jNote').value = 'Coil change after R121';
+$('#modalSheet [data-t=running][data-u=h]').value = '2';
+$('#modalSheet [data-t=running][data-u=m]').value = '15';
+$('#modalSheet [data-t=down][data-u=m]').value = '40';
+click($('#modalSheet [data-a=save]'));
+await settle();
+check(posted.some(e => e.event === 'set_note' && !e.item_key && e.data.text === 'Coil change after R121'), 'job note saved');
+const tm = posted.filter(e => e.event === 'set_times').pop();
+check(tm && tm.data.running === 135 && tm.data.changing === 0 && tm.data.down === 40, 'job times saved in minutes (got ' + JSON.stringify(tm && tm.data) + ')');
+check($('#jobNoteLine').style.display !== 'none' && $('#jobNoteLine').textContent.includes('Coil change') && $('#jobNoteLine').textContent.includes('Running 2h 15m') && $('#jobNoteLine').textContent.includes('Machine down 40m'),
+  'job note and times show under the progress bar (got "' + $('#jobNoteLine').textContent + '")');
+
 console.log('Offline');
 supabaseDown = true;
 const before = posted.length;

@@ -96,6 +96,13 @@ item_key, data (jsonb), device. Events:
 - `print`: label print log.
 - `set_colour`: pieces per colour for an item (`data.colours`, e.g.
   `{blue: 8, green: 2}`; `{}` clears). Latest id wins.
+- `set_note`: a note, `data.text` (empty clears). With an `item_key` it's on
+  that purlin line, without one it's the job note. Latest id wins.
+- `set_times`: job times typed in by the operator, in minutes:
+  `data.running`, `data.changing`, `data.down`. Latest id wins.
+
+The event names are a check constraint (`purlin_events_event_check`): a new
+event needs a migration adding it first, or every insert of it fails.
 
 State is rebuilt by replaying events (`replayEvents`). Events that fail to send
 wait in the outbox and are retried; the pill in the top bar shows the count.
@@ -140,6 +147,26 @@ Packs tab. **New pack** opens a sheet with a colour filter that starts on the
 colour being painted, or the only colour on unpacked lines, plus Add all
 shown. Creating a pack marks its pieces done (a packed piece has been made)
 and prints the pack label.
+
+## Notes and job times
+
+- **Item notes**: the item sheet has a note box; the note is kept however the
+  sheet is left (Close too) and only saved if it changed. The row shows it
+  cut to about 40 characters (`shortNote`) in a yellow chip, beside the yard
+  list's own comment (orange).
+- **Job note and times**: **Notes & times** in the session bar. Running,
+  Changing and Machine down time in h + m, like the old operator page
+  (`JOB_TIMES`). Finished sessions' total is offered as the running time.
+  The note and any times show in a yellow line under the progress bar (tap
+  to edit).
+
+## Item list density
+
+The bay wants to see as much of the job as possible. Rows are one line (mark,
+qty, length, profile) with a second line only for notes and colours; the
+header (session bar, progress, filters) scrolls away with the list and only
+the colour bar stays pinned (`#paintBar` sits outside `#itemsHeader` for
+this). Buttons stay at least 46px for gloves.
 
 ## Printing
 
