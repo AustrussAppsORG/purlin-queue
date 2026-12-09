@@ -253,7 +253,7 @@ eq(api.parseSize('EC250 x 2.40 BMT'), { profile: 'EC250', gauge: '2.4' }, 'parse
     const inv = L.items.filter(i => i.inv);
     check(inv.length >= 1 && inv.every(i => i.y >= 0 && i.y + i.size <= barH && i.x + i.w <= L.w - m + 1), name + ': white text sits on the bar');
     const body = L.items.filter(i => (i.t === 'text' && !i.inv) || i.t === 'qr');
-    const small = body.filter(i => i.t === 'text' && !i.big);
+    const small = body.filter(i => i.t === 'text' && !i.big && !i.list);
     check(new Set(small.map(i => i.size)).size === 1 && small[0].size === Math.round(40 * L.s), name + ': small text one size (5 mm)');
     const inside = body.every(i => {
       const w = i.t === 'qr' ? i.mag * i.modules : i.w, h = i.t === 'qr' ? i.mag * i.modules : i.size;
@@ -280,8 +280,13 @@ eq(api.parseSize('EC250 x 2.40 BMT'), { profile: 'EC250', gauge: '2.4' }, 'parse
   const contents = Array.from({ length: 40 }, (_, i) => ({ key: 'R' + i, mark: 'R' + (100 + i), qty: 2 }));
   const pack = { number: 7, contents, kg: 512.4 };
   const lays = api.packLabelLayouts(pack, job, cfg);
-  check(lays.length > 1, 'big pack spills onto more than one label');
-  eq(lays.flatMap(L => L.items.filter(i => /^R1\d\d x2$/.test(i.text || ''))).length, 40, 'every pack entry on some label');
+  eq(lays.length, 1, 'a big pack (40 lines) still prints ONE label');
+  eq(lays[0].items.filter(i => /^R1\d\d x2$/.test(i.text || '')).length, 40, 'every pack line is on it');
+  const listSize = lays[0].items.find(i => i.list).size;
+  check(listSize < 40 && listSize >= 14, 'big pack: contents text shrinks to fit (got ' + listSize + ' dots)');
+  const small5 = api.packLabelLayouts({ number: 2, contents: contents.slice(0, 5), kg: 100 }, job, cfg)[0];
+  check(small5.items.filter(i => i.list).every(i => i.size === 40), 'small pack: contents stay full size (5 mm)');
+  check(small5.items.find(i => i.big).size === 88, 'small pack: big PACK title');
   lays.forEach((L, i) => checkLayout(L, 'pack label ' + (i + 1)));
   const qr = lays[0].items.find(i => i.t === 'qr');
   const qrSize = qr.mag * qr.modules;
@@ -289,7 +294,7 @@ eq(api.parseSize('EC250 x 2.40 BMT'), { profile: 'EC250', gauge: '2.4' }, 'parse
   check(lays[0].items.find(i => i.big && /^PACK 7/.test(i.text)).size >= 72, 'PACK n is big');
   const pz = api.packLabelZpl(pack, job, cfg);
   eq((pz.match(/\^XA/g) || []).length, lays.length, 'one ^XA per pack label');
-  check(pz.includes('^FDPACK 7  1/' + lays.length + '^FS'), 'pack label numbers its pages');
+  check(pz.includes('^FDPACK 7^FS'), 'pack label title');
   check(pz.includes('^BQN,2,' + qr.mag + '^FDMA,https://app.smartsheet.com/sheets/x7Vq2PmXc5Wr9Gh3?rowId=4829103847261^FS'), 'pack label QR has the row link');
   check(pz.includes('^FR^FD24438 - LEPPINGTON - V1^FS') && pz.includes('^FR^FDW-14608^FS'), 'pack label bar: job number - name - zone, and the work order');
   check(pz.includes('^FD80 PCS  512 KG^FS'), 'pack label pieces and weight');

@@ -172,8 +172,9 @@ and prints the pack label.
   - pack label: the bar has the work order on the right; then a big
     "PACK n" (`PACK_TITLE`, 11 mm), the contents in columns, pieces + kg,
     and the QR (error correction M, `^FDMA,`) filling the space on the
-    right. About 6 lines fit; a big pack carries on to more labels
-    ("PACK 3  1/2").
+    right. Always ONE label per pack (the bay asked): a big pack gets a
+    smaller PACK title, then smaller contents text (down to `PACK_LIST_MIN`,
+    about 1.75 mm, which fits 60-odd lines).
 - The print-dialog QR uses qrcode-generator 1.4.4 (MIT), bundled in
   `<script id="qrcodeLib">`. The tests decode it with jsQR.
 
