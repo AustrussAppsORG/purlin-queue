@@ -2872,7 +2872,7 @@ var qrcode = function() {
    CONFIG
    ========================================================================= */
 // Shown in Settings, to check which version a tablet has loaded.
-const APP_VERSION = '2026-12-09a';
+const APP_VERSION = '2026-12-09b';
 
 const CONFIG = {
   // "Purlin - Work Orders" report: every Purlins work order on the Work Order
@@ -3445,9 +3445,10 @@ function packQrData(pack, job){ return job.permalink || ((job.workOrderId || '')
 /* Pack label (bay's pick, Dec 2026 sample #36 + logo): black bar along the
    top with the logo, "25411 - JOB NAME - F1" and the work order in white;
    underneath, a big "PACK 2", the contents in columns and pieces + kg, with
-   the QR (the Smartsheet row) filling the space on the right. A pack too big
-   for one label carries on to the next ("PACK 3  2/2") rather than shrinking
-   the text. */
+   the QR (the Smartsheet row) filling the space on the right.
+   Always ONE label per pack (the bay asked, Dec 2026): a big pack gets
+   a smaller PACK title, then smaller contents text, until every line fits. */
+const PACK_LIST_MIN = 14;   // smallest contents text, dots (under 2 mm)
 function packLabelPages(contents, cfg, qrLen){
   const g = labelGeom(cfg);
   const barH = g.m + g.t + g.gap;
@@ -3457,20 +3458,32 @@ function packLabelPages(contents, cfg, qrLen){
   const qrSize = mag * modules;
   const qrX = g.w - g.m - qrSize;
   const textW = qrX - g.m - 2 * g.gap;
-  const lineH = g.t + g.gap;
-  const titleY = qrTop;
-  const titleH = Math.round(PACK_TITLE * g.s);
-  const listY = titleY + titleH + g.gap;
   const footY = g.h - g.m - g.t;
-  const rowsPer = Math.max(1, Math.floor((footY - listY) / lineH));
-  const widest = contents.reduce((mx, c) => Math.max(mx, roomFor(c.mark + ' x' + c.qty, g.t)), roomFor('R100 x10', g.t));
-  const colW = widest + g.gap;
-  const colsPer = Math.max(1, Math.floor((textW + g.gap) / colW));
-  const per = rowsPer * colsPer;
-  const pages = [];
-  for(let i = 0; i < contents.length; i += per) pages.push(contents.slice(i, i + per));
-  return { pages: pages.length ? pages : [[]], rowsPer, colsPer, colW, lineH, mag, modules, qrSize, qrX, qrTop, textW,
-    barH, titleY, titleH, listY, footY, g };
+  const n = Math.max(1, contents.length);
+  const tryFit = (titleH, size) => {
+    const gap = Math.max(Math.round(3 * g.s), Math.round(size * 0.2));
+    const lineH = size + gap;
+    const listY = qrTop + titleH + g.gap;
+    const rowsPer = Math.max(1, Math.floor((footY - g.gap + gap - listY) / lineH));
+    const widest = contents.reduce((mx, c) => Math.max(mx, roomFor(c.mark + ' x' + c.qty, size)), roomFor('R100 x10', size));
+    const colW = widest + g.gap;
+    const colsPer = Math.max(1, Math.floor((textW + g.gap) / colW));
+    return { titleH, size, lineH, listY, rowsPer, colsPer, colW, fits: rowsPer * colsPer >= n };
+  };
+  const minSize = Math.round(PACK_LIST_MIN * g.s);
+  let fit = null;
+  // Biggest contents text that fits; at each size, the biggest PACK title.
+  // So the title shrinks before the contents get small.
+  for(let size = g.t; size >= minSize && !fit; size -= Math.max(1, Math.round(2 * g.s))){
+    for(const t of [PACK_TITLE, 72, 56, 48]){
+      const f = tryFit(Math.round(t * g.s), size);
+      if(f.fits){ fit = f; break; }
+    }
+  }
+  // Still too many (over ~60 lines): smallest everything, as many columns as
+  // fit; the rest would run off, so this is the hard limit.
+  if(!fit) fit = tryFit(Math.round(48 * g.s), minSize);
+  return Object.assign(fit, { pages: [contents], mag, modules, qrSize, qrX, qrTop, textW, barH, titleY: qrTop, footY, g });
 }
 function packLabelLayouts(pack, job, cfg){
   const data = packQrData(pack, job);
@@ -3479,26 +3492,25 @@ function packLabelLayouts(pack, job, cfg){
   const totalPcs = pack.contents.reduce((a, c) => a + c.qty, 0);
   const sumLine = totalPcs + ' PCS' + (pack.kg ? '  ' + Math.round(pack.kg) + ' KG' : '');
   const right = g.w - g.m;
-  return lay.pages.map((entries, pi) => {
-    const bar = labelTopBar(g, lay.barH);
-    const items = bar.items.slice();
-    const wo = job.workOrderId || '';
-    const woW = wo ? roomFor(wo, g.t) : 0;
-    const headW = right - bar.textX - (woW ? woW + g.gap : 0);
-    const line = fitHeadLine(job, headW, g.t, g.t - Math.round(8 * g.s));
-    items.push({ t: 'text', x: bar.textX, y: Math.round((lay.barH - line.size) / 2), w: headW, size: line.size, align: 'L', text: line.text, inv: true });
-    if(wo) items.push({ t: 'text', x: right - woW, y: Math.round((lay.barH - g.t) / 2), w: woW, size: g.t, align: 'R', text: wo, inv: true });
-    const title = 'PACK ' + pack.number + (lay.pages.length > 1 ? '  ' + (pi + 1) + '/' + lay.pages.length : '');
-    items.push({ t: 'text', x: g.m, y: lay.titleY, w: lay.textW, size: Math.min(lay.titleH, fitFont(title, lay.textW, lay.titleH)), align: 'L', text: title, big: true });
-    entries.forEach((c, i) => {
-      const col = Math.floor(i / lay.rowsPer), row = i % lay.rowsPer;
-      items.push({ t: 'text', x: g.m + col * lay.colW, y: lay.listY + row * lay.lineH, w: lay.colW - g.gap, size: g.t, align: 'L', text: c.mark + ' x' + c.qty });
-    });
-    items.push({ t: 'text', x: g.m, y: lay.footY, w: lay.textW, size: g.t, align: 'L', text: sumLine });
-    // QR: the job's Smartsheet row, so a pack can be traced back from the yard.
-    items.push({ t: 'qr', x: lay.qrX, y: lay.qrTop + Math.round((g.h - g.m - lay.qrTop - lay.qrSize) / 2), mag: lay.mag, modules: lay.modules, data });
-    return { w: g.w, h: g.h, s: g.s, items };
+  const bar = labelTopBar(g, lay.barH);
+  const items = bar.items.slice();
+  const wo = job.workOrderId || '';
+  const woW = wo ? roomFor(wo, g.t) : 0;
+  const headW = right - bar.textX - (woW ? woW + g.gap : 0);
+  const line = fitHeadLine(job, headW, g.t, g.t - Math.round(8 * g.s));
+  items.push({ t: 'text', x: bar.textX, y: Math.round((lay.barH - line.size) / 2), w: headW, size: line.size, align: 'L', text: line.text, inv: true });
+  if(wo) items.push({ t: 'text', x: right - woW, y: Math.round((lay.barH - g.t) / 2), w: woW, size: g.t, align: 'R', text: wo, inv: true });
+  const title = 'PACK ' + pack.number;
+  items.push({ t: 'text', x: g.m, y: lay.titleY, w: lay.textW, size: Math.min(lay.titleH, fitFont(title, lay.textW, lay.titleH)), align: 'L', text: title, big: true });
+  pack.contents.forEach((c, i) => {
+    const col = Math.floor(i / lay.rowsPer), row = i % lay.rowsPer;
+    if(col >= lay.colsPer) return;   // past the hard limit
+    items.push({ t: 'text', x: g.m + col * lay.colW, y: lay.listY + row * lay.lineH, w: lay.colW - g.gap, size: lay.size, align: 'L', text: c.mark + ' x' + c.qty, list: true });
   });
+  items.push({ t: 'text', x: g.m, y: lay.footY, w: lay.textW, size: g.t, align: 'L', text: sumLine });
+  // QR: the job's Smartsheet row, so a pack can be traced back from the yard.
+  items.push({ t: 'qr', x: lay.qrX, y: lay.qrTop + Math.round((g.h - g.m - lay.qrTop - lay.qrSize) / 2), mag: lay.mag, modules: lay.modules, data });
+  return [{ w: g.w, h: g.h, s: g.s, items }];
 }
 function packLabelZpl(pack, job, cfg){ return packLabelLayouts(pack, job, cfg).map(layoutZpl).join('\n'); }
 
