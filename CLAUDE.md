@@ -152,18 +152,28 @@ and prints the pack label.
 - Labels are 102 × 48 mm (`^PW815 ^LL384` at 203 dpi, scaled for 300/600).
   Each label is laid out once as boxes in dots (`pieceLabelLayout`,
   `packLabelLayouts`), then drawn as ZPL (`layoutZpl`) and as HTML for the
-  print dialog (`layoutHtml`), so the two always match. Rules, unit tested:
-  - a 3 mm margin all round (`LABEL_MARGIN`), so nothing sits on the edge;
-  - all small text one size, 5 mm (`LABEL_TEXT`), printed twice a couple of
-    dots apart to make it bolder (the old small text printed faint); no
-    finish (GAL);
-  - piece label: JOB + ZONE and n/of along the top, the mark as big as fits,
-    any comment, profile + length and the work order along the bottom;
-  - pack label: the QR fills the label height on the right (error correction
-    M, `^FDMA,`), with PACK n, JOB + ZONE, pieces + kg and the contents in
-    columns beside it; a big pack carries on to more labels.
-- Job number and zone come from the yard list, falling back to the report's
-  Project & Zone Number (`labelJobNo`, `labelZone`).
+  print dialog (`layoutHtml`), so the two always match. Design picked by the
+  bay from printed samples (Dec 2026, piece #07 and pack #36 + logo). Rules,
+  unit tested:
+  - a black bar across the top of both labels with the Austruss mark at its
+    left (`labelTopBar`, `logoBox`: drawn from shapes, white on black, sent
+    as a `^GFA` bitmap) and white text (`^FR`, printed once);
+  - the bar's text is "25411 - JOB NAME - F1": job number, job name, zone,
+    from the report's Project & Zone Number (`labelJobNo`, `labelJobName`,
+    `labelZone`; the yard list's job number wins). Too long: it steps down a
+    size, then drops words from the job name (`fitHeadLine`);
+  - below the bar, a 3 mm margin (`LABEL_MARGIN`); the small text is one
+    size, 5 mm (`LABEL_TEXT`), printed twice a couple of dots apart to make
+    it bolder; no finish (GAL);
+  - right-aligned words get a generous box (`roomFor`): the printer squashes
+    text that's wider than its box onto itself;
+  - piece label: the bar (6 mm, `LABEL_HEAD`) has n/of on the right; then the
+    mark as big as fits, any comment, profile + length and the work order;
+  - pack label: the bar has the work order on the right; then a big
+    "PACK n" (`PACK_TITLE`, 11 mm), the contents in columns, pieces + kg,
+    and the QR (error correction M, `^FDMA,`) filling the space on the
+    right. About 6 lines fit; a big pack carries on to more labels
+    ("PACK 3  1/2").
 - The print-dialog QR uses qrcode-generator 1.4.4 (MIT), bundled in
   `<script id="qrcodeLib">`. The tests decode it with jsQR.
 
