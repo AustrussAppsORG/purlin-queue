@@ -140,6 +140,36 @@ if(multi){
 }
 
 // ------------------------------------------------------------ unit checks
+// Yard lists saved as portrait pages flagged "turn 90°" (25403 Huntlee,
+// 25363 Calderwood, 26040 Wagga Wagga, ~44 of 116 on the schedule in Dec
+// 2026): turn a fixture's text the way those PDFs store it, run it through
+// getPageItems with pdf.js's real viewport, and it must read the same.
+{
+  const pdfjs = require(path.join(root, 'node_modules/pdfjs-dist/legacy/build/pdf.js'));
+  const fx = JSON.parse(fs.readFileSync(path.join(fixturesDir, '25411-LGS-F1-721 Yard List - Purlins - Cassette.json'), 'utf8'));
+  const W = 842, H = 595;                       // landscape page as shown
+  // A blank portrait page; its real viewport, turned 90°, does the maths.
+  const blank = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n' +
+    '3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 ' + H + ' ' + W + ']>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF';
+  const blankPage = await (await pdfjs.getDocument({ data: new TextEncoder().encode(blank), disableWorker: true, verbosity: 0 }).promise).getPage(1);
+  const turnedVp = scale => blankPage.getViewport({ scale, rotation: 90 });
+  const fakePage = items => ({
+    getViewport: ({ scale }) => turnedVp(scale),
+    // Stored the way those PDFs are: text running up a portrait page.
+    getTextContent: async () => ({ items: items.map(it => {
+      const [rx, ry] = turnedVp(1).convertToPdfPoint(it.x, H - it.y);
+      return { str: it.str, transform: [0, it.h || 10, -(it.h || 10), 0, rx, ry] };
+    }) })
+  });
+  const turned = [];
+  for(const pg of fx.pages) turned.push(await api.getPageItems(fakePage(pg)));
+  const a = api.parseYardList(fx.pages), b = api.parseYardList(turned);
+  eq(b.items.map(i => i.mark + ' ' + i.qty + ' ' + i.length), a.items.map(i => i.mark + ' ' + i.qty + ' ' + i.length), 'a yard list saved as a turned page reads the same');
+  check(b.items.length === fx.expect.items && b.totalQty === fx.expect.totalQty, 'turned page: item count and Total');
+  check(Math.abs(turned[0][0].y - fx.pages[0][0].y) < 0.01 && Math.abs(turned[0][0].x - fx.pages[0][0].x) < 0.01, 'turned page: positions come back as shown, for the yard list viewer box');
+  check(api.CONFIG.EXCLUDED_ATTACHMENT_RE.test('Weld Label_W-14609.pdf'), 'Weld Label PDFs are never offered as a yard list');
+}
+
 console.log('Units');
 eq(api.parseSize('C250 x 1.9 BMT'), { profile: 'C250', gauge: '1.9' }, 'parseSize C250');
 eq(api.parseSize('SR 251 x 1.9 BMT'), { profile: 'SR251', gauge: '1.9' }, 'parseSize SR 251');
