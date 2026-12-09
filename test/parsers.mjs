@@ -26,7 +26,7 @@ const cut = appScript.indexOf(MARKER);
 if(cut < 0) throw new Error('APP STATE banner not found in index.html; update MARKER in test/parsers.mjs');
 const logic = appScript.slice(0, cut);
 const api = new Function(logic + `; return { CONFIG, groupRows, findHeaderColumns, parseYardList, parseSize, assignItemKeys,
-  replayEvents, openSessionsFrom, packedQty, nextPackNumber, pieceLabelZpl, packLabelZpl, packLabelPages, testLabelZpl,
+  replayEvents, shortNote, minutesText, sessionsMinutes, timesFrom, openSessionsFrom, packedQty, nextPackNumber, pieceLabelZpl, packLabelZpl, packLabelPages, testLabelZpl,
   zplText, labelDots, fitFont, getPageItems, pieceLabelLayout, packLabelLayouts, layoutHtml, fitHeadLine, colourSplit, colourAddOne, colourAll, colourBackground, piecesSplit, piecesAddOne, piecesAddAll, piecesDoneTo };`)();
 
 let failures = 0, checks = 0;
@@ -313,6 +313,28 @@ eq(api.parseSize('EC250 x 2.40 BMT'), { profile: 'EC250', gauge: '2.4' }, 'parse
   eq(n, qr.modules, 'ZPL QR size estimate matches the real QR (' + n + ' modules)');
   const z300 = api.pieceLabelZpl({ mark: 'R1', profile: 'C250', length: 1 }, { widthMm: 102, heightMm: 48, dpi: 300 });
   check(z300.includes('^PW1205'), '300 dpi scales the label');
+}
+
+{
+  // Notes and job times
+  const s = api.replayEvents([
+    { id: 1, event: 'set_note', item_key: 'R116', data: { text: 'two short' } },
+    { id: 2, event: 'set_note', item_key: null, data: { text: 'Coil change at 2pm' } },
+    { id: 3, event: 'set_note', item_key: 'R118', data: { text: 'bent' } },
+    { id: 4, event: 'set_note', item_key: 'R118', data: { text: '' } },
+    { id: 5, event: 'set_times', item_key: null, data: { running: 135, changing: 30, down: -5 } },
+    { id: 6, event: 'set_note', item_key: 'R116', data: { text: '  two short, recut  ' } }
+  ]);
+  eq(s.notes, { R116: 'two short, recut' }, 'item notes: latest wins, empty clears');
+  eq(s.jobNote, 'Coil change at 2pm', 'job note (no item key)');
+  eq(s.times, { running: 135, changing: 30, down: 0 }, 'job times in minutes, nonsense becomes 0');
+  eq(api.replayEvents([]).times, { running: 0, changing: 0, down: 0 }, 'no times yet: all 0');
+  eq(api.minutesText(135), '2h 15m', 'minutes shown as h m');
+  eq(api.minutesText(45), '45m', 'under an hour: just minutes');
+  eq(api.shortNote('short'), 'short', 'short note stays');
+  const long = api.shortNote('Two of these came off bent, recut them tomorrow morning before the truck');
+  check(long.length <= 40 && long.length > 30 && long.endsWith('\u2026'), 'long note cut to 40 characters on the row (got "' + long + '")');
+  eq(Math.round(api.sessionsMinutes([{ session_start: '2026-12-09T07:00:00Z', session_end: '2026-12-09T09:30:00Z' }, { session_start: '2026-12-09T10:00:00Z', session_end: '2026-12-09T10:20:00Z' }])), 170, 'finished sessions add up');
 }
 
 console.log((failures ? 'FAILED ' + failures : 'OK') + ' (' + checks + ' checks)');

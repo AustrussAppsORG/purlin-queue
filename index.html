@@ -2475,22 +2475,45 @@ var qrcode = function() {
   .started-token.complete{border-color:var(--good);background:var(--good);color:#fff;}
 
   /* ---------- Items screen ---------- */
-  #itemsHeader{position:sticky;top:0;z-index:5;}
-  #sessionBar{padding:10px 14px;background:var(--charcoal);border-bottom:1px solid #000;display:flex;align-items:center;gap:10px;}
-  #btnStartJob,#btnFinishJob{flex:1;min-height:48px;border:none;border-radius:11px;background:var(--orange);color:#fff;font-size:15px;font-weight:800;}
+  /* The header scrolls away with the list so more rows fit; the colour bar
+     stays pinned at the top. */
+  #itemsHeader{position:relative;}
+  #paintBar{position:sticky;top:0;z-index:5;box-shadow:0 2px 4px rgba(0,0,0,.06);}
+  #sessionBar{padding:7px 14px;background:var(--charcoal);border-bottom:1px solid #000;display:flex;align-items:center;gap:10px;}
+  #btnStartJob,#btnFinishJob{flex:1;min-height:44px;border:none;border-radius:11px;background:var(--orange);color:#fff;font-size:15px;font-weight:800;}
   #btnFinishJob{background:var(--good);display:none;}
   #sessionStatus{flex:1;color:#C9E9CE;font-size:13.5px;font-weight:700;text-align:center;display:none;}
-  #btnViewPdf{min-height:48px;padding:0 16px;border:2px solid rgba(255,255,255,.25);border-radius:11px;background:transparent;color:#fff;font-size:14px;font-weight:700;flex-shrink:0;}
-  #btnViewSessions{min-height:48px;padding:0 16px;border:2px solid rgba(255,255,255,.25);border-radius:11px;background:transparent;color:#fff;font-size:14px;font-weight:700;flex-shrink:0;}
-  #itemsSummary{display:flex;align-items:center;gap:14px;padding:10px 14px;background:var(--card);border-bottom:1px solid var(--line);}
+  #btnViewPdf{min-height:44px;padding:0 16px;border:2px solid rgba(255,255,255,.25);border-radius:11px;background:transparent;color:#fff;font-size:14px;font-weight:700;flex-shrink:0;}
+  #btnJobNotes{min-height:44px;padding:0 14px;border:2px solid rgba(255,255,255,.25);border-radius:11px;background:transparent;color:#fff;font-size:14px;font-weight:700;flex-shrink:0;}
+  #jobNoteLine{display:flex;flex-wrap:wrap;gap:4px 16px;padding:7px 14px;background:#FFFBEA;border-bottom:1px solid var(--line);font-size:13.5px;font-weight:700;color:var(--text);cursor:pointer;}
+  #jobNoteLine .jt{color:var(--muted);}
+  .note-input{width:100%;box-sizing:border-box;padding:10px 12px;border:2px solid var(--line);border-radius:11px;font:inherit;font-size:15px;resize:vertical;background:#fff;color:var(--text);}
+  .note-input:focus{outline:none;border-color:var(--orange);}
+  .time-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);}
+  .time-row:last-of-type{border-bottom:none;}
+  .time-row .tl{font-size:15px;font-weight:800;}
+  .th{font-size:12.5px;color:var(--muted);font-weight:600;}
+  .time-inputs{display:flex;align-items:center;gap:6px;flex-shrink:0;}
+  .time-inputs input{width:64px;min-height:46px;padding:0 10px;border:2px solid var(--line);border-radius:10px;font:inherit;font-size:17px;font-weight:800;text-align:right;}
+  .time-inputs span{font-size:13px;color:var(--muted);font-weight:700;margin-right:6px;}
+  .linkbtn{border:none;background:none;padding:0;color:var(--orange-dark);font:inherit;font-weight:800;text-decoration:underline;}
+  .note-btn{position:relative;flex-shrink:0;width:46px;height:46px;border-radius:11px;border:2px dashed #CFC9C1;background:transparent;font-size:19px;line-height:1;opacity:.55;padding:0;}
+  .note-btn .plus{position:absolute;right:3px;bottom:1px;font-size:13px;font-weight:900;color:var(--muted);}
+  .note-btn.has{opacity:1;border:2px solid #E0B400;background:#FFE680;}
+  .note-btn .dot{position:absolute;top:-5px;right:-5px;width:14px;height:14px;border-radius:50%;background:var(--orange);border:2px solid #fff;}
+  /* A yellow edge down the right of a row with a note, seen while scrolling. */
+  .item-row.has-note{box-shadow:inset -6px 0 0 #F2C200;}
+  .item-row .unote{display:inline-block;padding:2px 8px;border-radius:6px;background:#FFE680;border:1px solid #E0B400;color:#4A3E00;font-size:13px;font-weight:800;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  #btnViewSessions{min-height:44px;padding:0 16px;border:2px solid rgba(255,255,255,.25);border-radius:11px;background:transparent;color:#fff;font-size:14px;font-weight:700;flex-shrink:0;}
+  #itemsSummary{display:flex;align-items:center;gap:14px;padding:7px 14px;background:var(--card);border-bottom:1px solid var(--line);}
   #itemsSummary .count{font-size:15px;font-weight:800;white-space:nowrap;}
   #itemsSummary .count .n{color:var(--orange);}
   #itemsSummary .sub{font-size:13px;color:var(--muted);font-weight:700;white-space:nowrap;}
   .progress{flex:1;height:10px;border-radius:5px;background:var(--line);overflow:hidden;min-width:60px;}
   .progress > div{height:100%;background:var(--good);width:0;transition:width .3s;}
-  .chip-row{display:flex;gap:8px;overflow-x:auto;padding:10px 14px;background:var(--card);border-bottom:1px solid var(--line);-webkit-overflow-scrolling:touch;}
+  .chip-row{display:flex;gap:8px;overflow-x:auto;padding:7px 14px;background:var(--card);border-bottom:1px solid var(--line);-webkit-overflow-scrolling:touch;}
   .chip-row button{
-    flex-shrink:0;min-height:46px;padding:0 14px;border:2px solid var(--line);border-radius:11px;
+    flex-shrink:0;min-height:42px;padding:0 14px;border:2px solid var(--line);border-radius:11px;
     background:var(--card);color:var(--text);font-size:14px;font-weight:800;white-space:nowrap;
   }
   .chip-row button .c{font-weight:700;color:var(--muted);margin-left:6px;}
@@ -2501,9 +2524,9 @@ var qrcode = function() {
   .filter-row .chip-row{border-bottom:none;}
   .filter-row #profileChips{flex:1;min-width:0;}
   .filter-row #statusChips{flex-shrink:0;border-left:1px solid var(--line);}
-  .paint-bar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:8px 14px;background:var(--card);border-bottom:1px solid var(--line);}
+  .paint-bar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:6px 14px;background:var(--card);border-bottom:1px solid var(--line);}
   .paint-bar .lbl{font-size:13px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;flex-shrink:0;}
-  .swatch{flex-shrink:0;width:42px;height:42px;border-radius:50%;border:3px solid transparent;box-shadow:0 0 0 1px rgba(0,0,0,.12);font-size:18px;font-weight:800;color:var(--muted);}
+  .swatch{flex-shrink:0;width:40px;height:40px;border-radius:50%;border:3px solid transparent;box-shadow:0 0 0 1px rgba(0,0,0,.12);font-size:18px;font-weight:800;color:var(--muted);}
   .swatch.active{border-color:var(--charcoal);transform:scale(1.12);box-shadow:0 0 0 2px #fff,0 0 0 4px var(--charcoal);}
   .swatch.eraser{background:#fff;border:2px dashed #B9B3AB;}
   .swatch.eraser.active{border:3px solid var(--charcoal);}
@@ -2527,47 +2550,50 @@ var qrcode = function() {
      wide on the left, the slanted bands fill the row. */
   .shaded{background-image:var(--shade) !important;background-size:6px 100%, 100% 100% !important;background-repeat:no-repeat !important;background-position:left top, left top !important;}
   .shaded.strip-only{background-size:6px 100% !important;}
-  .cnote{display:inline-flex;flex-wrap:wrap;gap:4px 10px;margin-top:5px;padding:3px 8px;border-radius:6px;background:rgba(255,255,255,.75);font-size:13px;font-weight:800;color:var(--text);}
+  .cnote{display:inline-flex;flex-wrap:wrap;gap:4px 10px;margin-top:3px;padding:2px 8px;border-radius:6px;background:rgba(255,255,255,.75);font-size:13px;font-weight:800;color:var(--text);}
   .cnote .cdot{width:10px;height:10px;margin-right:5px;}
-  .paint-one{flex-shrink:0;width:64px;min-height:56px;border-radius:12px;border:3px solid;background:#fff;font-size:18px;font-weight:800;}
-  .paint-all{flex-shrink:0;min-width:96px;min-height:56px;padding:0 12px;border:none;border-radius:12px;color:#fff;font-size:15px;font-weight:800;line-height:1.1;}
+  .paint-one{flex-shrink:0;width:60px;min-height:46px;border-radius:12px;border:3px solid;background:#fff;font-size:18px;font-weight:800;}
+  .paint-all{flex-shrink:0;min-width:92px;min-height:46px;padding:0 12px;border:none;border-radius:12px;color:#fff;font-size:15px;font-weight:800;line-height:1.1;}
   .paint-all.undo{background:#fff !important;color:var(--text);border:2px solid var(--line);}
   .cdot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:7px;vertical-align:middle;}
   .group-header{
     display:flex;justify-content:space-between;align-items:baseline;gap:10px;
-    padding:12px 14px 8px;background:var(--bg);border-bottom:2px solid var(--orange);
+    padding:8px 14px 5px;background:var(--bg);border-bottom:2px solid var(--orange);
     font-size:15px;font-weight:800;color:var(--charcoal);
   }
   .group-header .gmeta{font-size:13px;font-weight:700;color:var(--muted);}
   .group-header.done .gmeta{color:var(--good);}
   .item-row{
-    display:flex;align-items:center;gap:12px;background:var(--card);
-    padding:12px 14px;border-bottom:1px solid var(--line);min-height:76px;
+    display:flex;align-items:center;gap:10px;background:var(--card);
+    padding:4px 12px;border-bottom:1px solid var(--line);min-height:54px;
   }
   .item-row.done{background:#F3F9F3;}
   .item-row.part{background:#FFF8F2;}
   .check{
-    width:46px;height:46px;border-radius:11px;border:2px solid var(--line);flex-shrink:0;
+    width:40px;height:40px;border-radius:10px;border:2px solid var(--line);flex-shrink:0;
     display:flex;align-items:center;justify-content:center;font-size:24px;color:#fff;background:#fff;
   }
   .item-row.done .check{background:var(--good);border-color:var(--good);}
   .item-row.part .check{border-color:var(--orange);color:var(--orange);font-size:13px;font-weight:800;}
   .item-row .info{flex:1;min-width:0;}
-  .item-row .mark{font-size:22px;font-weight:800;letter-spacing:.01em;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;}
+  .item-row .mark{font-size:20px;font-weight:800;letter-spacing:.01em;display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap;}
   .item-row.done .mark .m{color:var(--muted);text-decoration:line-through;}
-  .item-row .mark .qty{font-size:17px;color:var(--orange-dark);}
-  .item-row .specs{font-size:14px;color:var(--muted);margin-top:3px;font-weight:600;}
+  .item-row .mark .qty{font-size:16px;color:var(--orange-dark);}
+  .item-row .specs{font-size:14px;color:var(--muted);font-weight:600;letter-spacing:0;}
+  .item-row .line2{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:3px;min-width:0;}
+  .item-row .line2 .note,.item-row .line2 .cnote{margin-top:0;}
   .item-row .specs b{color:var(--text);}
-  .item-row .note{display:inline-block;margin-top:5px;padding:2px 8px;border-radius:6px;background:#FFF1E8;color:var(--orange-dark);font-size:12.5px;font-weight:800;}
+  .item-row .note{display:inline-block;margin-top:3px;padding:2px 8px;border-radius:6px;background:#FFF1E8;color:var(--orange-dark);font-size:12.5px;font-weight:800;}
   .item-row .doneof{font-size:13px;font-weight:800;color:var(--muted);text-align:right;min-width:52px;}
   .item-row.done .doneof{color:var(--good);}
   .print-btn{
-    flex-shrink:0;min-width:96px;min-height:56px;padding:0 14px;border:none;border-radius:12px;
+    flex-shrink:0;min-width:104px;min-height:46px;padding:0 12px;border:none;border-radius:11px;
     background:var(--orange);color:#fff;font-size:15px;font-weight:800;line-height:1.1;
   }
   .print-btn:active{background:var(--orange-dark);}
   .print-btn.again{background:var(--charcoal-2);}
-  #itemsFooter{position:sticky;bottom:0;padding:10px 14px;background:var(--card);border-top:1px solid var(--line);display:flex;gap:10px;}
+  #itemsFooter{position:sticky;bottom:0;padding:6px 14px;background:var(--card);border-top:1px solid var(--line);display:flex;gap:10px;}
+  #itemsFooter .btn{min-height:46px;}
 
   /* ---------- Packs ---------- */
   .pack-avail{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);}
@@ -2731,12 +2757,14 @@ var qrcode = function() {
           <button id="btnFinishJob">Finish session</button>
           <button id="btnViewPdf">&#128196; Yard list</button>
           <button id="btnViewSessions">Sessions</button>
+          <button id="btnJobNotes">&#128221; Notes &amp; times</button>
         </div>
         <div id="itemsSummary">
           <div class="count"><span class="n" id="doneCount">0</span> / <span id="totalCount">0</span> pcs</div>
           <div class="progress"><div id="progressFill"></div></div>
           <div class="sub" id="metresSummary"></div>
         </div>
+        <div id="jobNoteLine" style="display:none;"></div>
         <div class="filter-row">
         <div class="chip-row" id="profileChips"></div>
         <div class="chip-row" id="statusChips">
@@ -2745,8 +2773,8 @@ var qrcode = function() {
           <button data-status="done">Done</button>
         </div>
         </div>
-        <div class="paint-bar" id="paintBar"></div>
       </div>
+      <div class="paint-bar" id="paintBar"></div>
       <div id="itemList"></div>
       <div id="itemsFooter">
         <button class="btn" id="btnPrintShown">Print all shown</button>
@@ -2872,7 +2900,7 @@ var qrcode = function() {
    CONFIG
    ========================================================================= */
 // Shown in Settings, to check which version a tablet has loaded.
-const APP_VERSION = '2026-12-09b';
+const APP_VERSION = '2026-12-09d';
 
 const CONFIG = {
   // "Purlin - Work Orders" report: every Purlins work order on the Work Order
@@ -3227,8 +3255,41 @@ function colourBackground(split){
     'linear-gradient(' + COLOUR_SLANT + ', ' + colourStops(split.map(x => x.bg)) + ')';
 }
 
+/* Notes and job times. A note on the job (item_key empty) or on one purlin
+   line, saved as `set_note` { text } (empty clears). Job times are minutes,
+   typed in by the operator like on the old operator page, saved together as
+   `set_times` { running, changing, down }. Latest of each wins. */
+const JOB_TIMES = [
+  { key: 'running', label: 'Running time' },
+  { key: 'changing', label: 'Changing time', help: 'Setup and changeover before this job (swapping dies etc).' },
+  { key: 'down', label: 'Machine down time', help: 'Breakdowns and stoppages while on this job.' }
+];
+function timesFrom(d){
+  const out = {};
+  JOB_TIMES.forEach(t => { const v = parseInt((d || {})[t.key], 10); out[t.key] = v > 0 ? v : 0; });
+  return out;
+}
+function minutesText(m){
+  m = Math.max(0, Math.round(m || 0));
+  const h = Math.floor(m / 60);
+  return (h ? h + 'h ' : '') + (m % 60) + 'm';
+}
+// A note cut to fit on an item row: one line, about 40 characters.
+function shortNote(text, n){
+  const t = String(text || '').replace(/\s+/g, ' ').trim();
+  n = n || 40;
+  return t.length > n ? t.slice(0, n - 1).trimEnd() + '\u2026' : t;
+}
+// Minutes between start and end of the finished sessions.
+function sessionsMinutes(sessions){
+  return (sessions || []).reduce((sum, s) => {
+    const m = (new Date(s.session_end || s.savedAt) - new Date(s.session_start)) / 60000;
+    return sum + (m > 0 ? m : 0);
+  }, 0);
+}
+
 function replayEvents(events){
-  const state = { done: {}, colour: {}, packs: [], sessions: [], openSession: null, prints: 0 };
+  const state = { done: {}, colour: {}, packs: [], sessions: [], openSession: null, prints: 0, notes: {}, jobNote: '', times: timesFrom({}) };
   const sorted = events.slice().sort((a, b) => (a.id || 0) - (b.id || 0) ||
     String(a.created_at || '').localeCompare(String(b.created_at || '')));
   const packsByNo = {};
@@ -3247,6 +3308,12 @@ function replayEvents(events){
     else if(e.event === 'pack_delete' && d.number) delete packsByNo[d.number];
     else if(e.event === 'session_end') state.sessions.push(Object.assign({ savedAt: e.created_at }, d));
     else if(e.event === 'print') state.prints += parseInt(d.labels, 10) || 0;
+    else if(e.event === 'set_note'){
+      const text = String(d.text || '').trim();
+      if(e.item_key){ if(text) state.notes[e.item_key] = text; else delete state.notes[e.item_key]; }
+      else state.jobNote = text;
+    }
+    else if(e.event === 'set_times') state.times = timesFrom(d);
   });
   state.packs = Object.values(packsByNo).sort((a, b) => a.number - b.number);
   state.sessions.sort((a, b) => String(b.session_start).localeCompare(String(a.session_start)));
@@ -4399,6 +4466,7 @@ function renderItems(){
   document.querySelectorAll('#statusChips button').forEach(b => b.classList.toggle('active', b.dataset.status === AppState.statusFilter));
 
   renderPaintBar();
+  renderJobNoteLine();
   const list = document.getElementById('itemList');
   const shown = filteredItems();
   if(!shown.length){
@@ -4436,7 +4504,7 @@ function itemRow(it){
   const d = doneOf(it);
   const full = d >= it.qty;
   const row = document.createElement('div');
-  row.className = 'item-row' + (full ? ' done' : d ? ' part' : '');
+  row.className = 'item-row' + (full ? ' done' : d ? ' part' : '') + (noteOf(it) ? ' has-note' : '');
   shadeRow(row, it);
   // Paint mode: +1 on the left, Add all on the right (eraser: Clear).
   const pc = paintColour(AppState.paint);
@@ -4455,14 +4523,20 @@ function itemRow(it){
   row.innerHTML =
     left +
     '<div class="info">' +
-      '<div class="mark"><span class="m">' + escapeHtml(it.mark) + '</span><span class="qty">&times;' + it.qty + '</span></div>' +
-      '<div class="specs"><b>' + Math.round(it.length) + ' mm</b> &middot; ' + escapeHtml(profileLabel(it)) +
-        (it.finish ? ' &middot; ' + escapeHtml(it.finish) : '') + (it.material && !/austruss_(purlin|siderail)/i.test(it.material) ? ' &middot; ' + escapeHtml(it.material) : '') + '</div>' +
-      (it.comment ? '<span class="note">' + escapeHtml(it.comment) + '</span>' : '') +
-      colourNote(it) +
+      '<div class="mark"><span class="m">' + escapeHtml(it.mark) + '</span><span class="qty">&times;' + it.qty + '</span>' +
+      '<span class="specs"><b>' + Math.round(it.length) + ' mm</b> &middot; ' + escapeHtml(profileLabel(it)) +
+        (it.finish ? ' &middot; ' + escapeHtml(it.finish) : '') + (it.material && !/austruss_(purlin|siderail)/i.test(it.material) ? ' &middot; ' + escapeHtml(it.material) : '') + '</span></div>' +
+      (it.comment || noteOf(it) || coloursOf(it).length ? '<div class="line2">' +
+        (it.comment ? '<span class="note">' + escapeHtml(it.comment) + '</span>' : '') +
+        (noteOf(it) ? '<span class="unote" title="' + escapeHtml(noteOf(it)) + '">&#128221; ' + escapeHtml(shortNote(noteOf(it))) + '</span>' : '') +
+        colourNote(it) + '</div>' : '') +
     '</div>' +
+    '<button class="note-btn' + (noteOf(it) ? ' has' : '') + '" title="' + (noteOf(it) ? 'Note: ' + escapeHtml(noteOf(it)) : 'Add a note') + '">&#128221;' +
+      (noteOf(it) ? '<span class="dot"></span>' : '<span class="plus">+</span>') + '</button>' +
     '<div class="doneof">' + d + '/' + it.qty + '</div>' +
     right;
+  // The note button works the same in every mode.
+  row.querySelector('.note-btn').onclick = e => { e.stopPropagation(); openNoteSheet(it); };
   if(AppState.paint){
     row.querySelectorAll('[data-p]').forEach(b => b.onclick = e => {
       e.stopPropagation();
@@ -4562,6 +4636,94 @@ function setDone(it, n){
   // Fewer made than coloured: the colours shrink to fit.
   if(AppState.state.colour[it.key]) setColours(it, AppState.state.colour[it.key]);
 }
+function noteOf(it){ return (AppState.state && AppState.state.notes[it.key]) || ''; }
+function setItemNote(it, text){
+  text = String(text || '').trim();
+  if(text === noteOf(it)) return;
+  if(text) AppState.state.notes[it.key] = text; else delete AppState.state.notes[it.key];
+  recordEvent('set_note', it.key, { text, mark: it.mark });
+}
+// One tap from the row: just the note for that purlin line.
+function openNoteSheet(it){
+  const had = noteOf(it);
+  const sheet = openSheet('<h2>&#128221; Note on ' + escapeHtml(it.mark) + ' &times;' + it.qty + '</h2>' +
+    '<p class="sub" style="margin-bottom:8px;">' + Math.round(it.length) + ' mm &middot; ' + escapeHtml(profileLabel(it)) +
+      (it.comment ? ' &middot; yard list says <b style="color:var(--orange-dark);">' + escapeHtml(it.comment) + '</b>' : '') + '</p>' +
+    '<textarea class="note-input" id="qNote" rows="4" maxlength="500" placeholder="e.g. 2 came off bent, recut tomorrow">' + escapeHtml(had) + '</textarea>' +
+    '<div class="btn-row" style="margin-top:12px;">' +
+      (had ? '<button class="btn outline" data-a="clear">Delete note</button>' : '<button class="btn outline" data-a="close">Cancel</button>') +
+      '<button class="btn secondary" data-a="save">Save note</button></div>');
+  const ta = sheet.querySelector('#qNote');
+  setTimeout(() => { try{ ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }catch(e){} }, 50);
+  const done = text => { setItemNote(it, text); closeSheet(); renderItems(); };
+  const close = sheet.querySelector('[data-a=close]');
+  if(close) close.onclick = closeSheet;
+  const clear = sheet.querySelector('[data-a=clear]');
+  if(clear) clear.onclick = () => { done(''); toast('Note deleted', 'ok'); };
+  sheet.querySelector('[data-a=save]').onclick = () => { done(ta.value); if(ta.value.trim()) toast('Note saved on ' + it.mark, 'ok'); };
+}
+function setJobNote(text){
+  text = String(text || '').trim();
+  if(text === AppState.state.jobNote) return;
+  AppState.state.jobNote = text;
+  recordEvent('set_note', null, { text });
+}
+function setJobTimes(times){
+  times = timesFrom(times);
+  if(JOB_TIMES.every(t => times[t.key] === AppState.state.times[t.key])) return;
+  AppState.state.times = times;
+  recordEvent('set_times', null, times);
+}
+// The job note and times under the progress bar; tap to change them.
+function renderJobNoteLine(){
+  const el = document.getElementById('jobNoteLine');
+  const st = AppState.state;
+  if(!el || !st) return;
+  const times = JOB_TIMES.filter(t => st.times[t.key]).map(t => t.label.replace(/ time$/i, '') + ' ' + minutesText(st.times[t.key]));
+  el.style.display = st.jobNote || times.length ? 'flex' : 'none';
+  el.innerHTML = (st.jobNote ? '<span class="jn">&#128221; ' + escapeHtml(shortNote(st.jobNote, 90)) + '</span>' : '') +
+    (times.length ? '<span class="jt">&#9201; ' + escapeHtml(times.join(' \u00b7 ')) + '</span>' : '');
+}
+function openJobNotesSheet(){
+  const st = AppState.state;
+  const sess = sessionsMinutes(st.sessions);
+  const sheet = openSheet('<h2>Job notes &amp; times</h2>' +
+    '<p class="sub" style="margin-bottom:6px;">' + escapeHtml(AppState.job.workOrderId) + ' &middot; ' + escapeHtml(AppState.job.zone || '') + '</p>' +
+    '<div class="sheet-section"><div class="lbl">Job note</div>' +
+      '<textarea class="note-input" id="jNote" rows="3" maxlength="1000" placeholder="Anything about this job: coil, dies, problems, who to ask">' + escapeHtml(st.jobNote) + '</textarea></div>' +
+    '<div class="sheet-section"><div class="lbl">Job times</div>' +
+      JOB_TIMES.map(t => '<div class="time-row"><div><div class="tl">' + t.label + '</div>' + (t.help ? '<div class="th">' + t.help + '</div>' : '') + '</div>' +
+        '<div class="time-inputs"><input type="number" inputmode="numeric" min="0" data-t="' + t.key + '" data-u="h" value="' + Math.floor(st.times[t.key] / 60) + '"><span>h</span>' +
+        '<input type="number" inputmode="numeric" min="0" max="59" data-t="' + t.key + '" data-u="m" value="' + (st.times[t.key] % 60) + '"><span>m</span></div></div>').join('') +
+      (sess ? '<div class="th" style="margin-top:8px;">Finished sessions on this job add up to ' + minutesText(sess) + '. <button class="linkbtn" data-a="usesess">Use as running time</button></div>' : '') +
+    '</div>' +
+    '<div class="btn-row" style="margin-top:10px;"><button class="btn outline" data-a="close">Cancel</button><button class="btn secondary" data-a="save">Save</button></div>');
+  const read = () => {
+    const out = {};
+    JOB_TIMES.forEach(t => {
+      const h = parseInt(sheet.querySelector('[data-t=' + t.key + '][data-u=h]').value, 10) || 0;
+      const m = Math.min(59, parseInt(sheet.querySelector('[data-t=' + t.key + '][data-u=m]').value, 10) || 0);
+      out[t.key] = Math.max(0, h) * 60 + Math.max(0, m);
+    });
+    return out;
+  };
+  const use = sheet.querySelector('[data-a=usesess]');
+  if(use) use.onclick = () => {
+    const m = Math.round(sess);
+    sheet.querySelector('[data-t=running][data-u=h]').value = Math.floor(m / 60);
+    sheet.querySelector('[data-t=running][data-u=m]').value = m % 60;
+  };
+  sheet.querySelector('[data-a=close]').onclick = closeSheet;
+  sheet.querySelector('[data-a=save]').onclick = () => {
+    setJobNote(sheet.querySelector('#jNote').value);
+    setJobTimes(read());
+    closeSheet();
+    renderJobNoteLine();
+    toast('Job notes saved', 'ok');
+  };
+}
+document.getElementById('btnJobNotes').addEventListener('click', () => { if(AppState.state) openJobNotesSheet(); });
+document.getElementById('jobNoteLine').addEventListener('click', () => { if(AppState.state) openJobNotesSheet(); });
 function toggleDone(it){
   setDone(it, doneOf(it) >= it.qty ? 0 : it.qty);
   renderItems();
@@ -4640,6 +4802,8 @@ function openItemSheet(it){
     '<h2>' + escapeHtml(it.mark) + ' &times;' + it.qty + '</h2>' +
     '<p class="sub" style="margin-bottom:6px;">' + Math.round(it.length) + ' mm &middot; ' + escapeHtml(profileLabel(it)) +
       (it.comment ? ' &middot; <b style="color:var(--orange-dark);">' + escapeHtml(it.comment) + '</b>' : '') + '</p>' +
+    '<div class="sheet-section"><div class="lbl">Note on ' + escapeHtml(it.mark) + '</div>' +
+      '<textarea class="note-input" id="sNote" rows="2" maxlength="500" placeholder="e.g. 2 short, recut tomorrow">' + escapeHtml(noteOf(it)) + '</textarea></div>' +
     '<div class="sheet-section"><div class="lbl">Pieces done</div><div class="sheet-line">' +
       '<div class="stepper"><button data-a="d-">&minus;</button><span class="v" id="sDone"></span><button data-a="d+">+</button></div>' +
       '<div class="grow"></div><button class="btn outline" style="width:auto;" data-a="d0">None</button>' +
@@ -4679,10 +4843,14 @@ function openItemSheet(it){
     setColours(it, b.dataset.col ? { [b.dataset.col]: it.qty } : {});
     paint(); renderItems();
   });
-  sheet.querySelector('[data-a=close]').onclick = closeSheet;
-  sheet.querySelector('[data-a=pdf]').onclick = () => { setDone(it, done); closeSheet(); renderItems(); openPdfViewer(it); };
-  sheet.querySelector('[data-a=save]').onclick = () => { setDone(it, done); closeSheet(); renderItems(); };
+  // The note is kept whichever way the sheet is left (Close too): typed text
+  // shouldn't vanish.
+  const keepNote = () => { setItemNote(it, sheet.querySelector('#sNote').value); };
+  sheet.querySelector('[data-a=close]').onclick = () => { keepNote(); closeSheet(); renderItems(); };
+  sheet.querySelector('[data-a=pdf]').onclick = () => { keepNote(); setDone(it, done); closeSheet(); renderItems(); openPdfViewer(it); };
+  sheet.querySelector('[data-a=save]').onclick = () => { keepNote(); setDone(it, done); closeSheet(); renderItems(); };
   sheet.querySelector('[data-a=print]').onclick = () => {
+    keepNote();
     setDone(it, done);
     closeSheet();
     printItem(it, from, to, true);
