@@ -2657,6 +2657,7 @@ var qrcode = function() {
     body.printing-labels #labelPrintArea{display:block;}
   }
   .hl-page{overflow:hidden;page-break-after:always;break-after:page;position:relative;font-family:Arial,Helvetica,sans-serif;color:#000;background:#fff;}
+  .hl-ink{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
   .hl-page:last-child{page-break-after:auto;break-after:auto;}
 </style>
 </head>
@@ -2871,7 +2872,7 @@ var qrcode = function() {
    CONFIG
    ========================================================================= */
 // Shown in Settings, to check which version a tablet has loaded.
-const APP_VERSION = '2026-12-08c';
+const APP_VERSION = '2026-12-09a';
 
 const CONFIG = {
   // "Purlin - Work Orders" report: every Purlins work order on the Work Order
@@ -3303,44 +3304,126 @@ function textWidth(text, size){ return Math.ceil(String(text).length * size * 0.
 /* Labels are laid out once, as a list of boxes in printer dots, then drawn
    twice from the same list: as ZPL for the Zebra (layoutZpl) and as HTML for
    the print dialog (layoutHtml), so the two always match.
-     { t: 'text', x, y, w, size, align: 'L'|'C'|'R', text, big? }
+     { t: 'text', x, y, w, size, align: 'L'|'C'|'R', text, big?, inv? }
      { t: 'qr', x, y, mag, modules, data }
-   All the small text on a label is one size (LABEL_TEXT) and printed twice,
-   a hair apart, to make it bolder. A 3 mm margin all round (LABEL_MARGIN)
-   keeps it clear of the edge, which the printer can clip. */
+     { t: 'rect', x, y, w, h }                 filled black
+     { t: 'bits', x, y, w, h, rows }           a bitmap (the logo)
+   Text marked inv is white, on the black top bar. The small text is one size
+   (LABEL_TEXT) and printed twice, a hair apart, to make it bolder. A 3 mm
+   margin all round (LABEL_MARGIN) keeps text clear of the edge, which the
+   printer can clip; only the black top bar runs to the edge. */
 const LABEL_TEXT = 40;    // dots at 203 dpi: 5 mm tall
 const LABEL_MARGIN = 24;  // dots at 203 dpi: 3 mm
+const LABEL_HEAD = 48;    // the piece label's top line: 6 mm
+const PACK_TITLE = 88;    // "PACK 2": 11 mm
 function labelGeom(cfg){
   const { w, h, s } = labelDots(cfg);
   return { w, h, s, m: Math.round(LABEL_MARGIN * s), t: Math.round(LABEL_TEXT * s), gap: Math.round(8 * s) };
 }
-// "F1" -> "ZONE F1"; "Building 1" stays as it is.
-function zoneText(z){
-  z = String(z || '').trim();
-  if(!z) return '';
-  return (/^(zone|building|stage|block|level|area)\b/i.test(z) ? z : 'Zone ' + z).toUpperCase();
+// The line across the top of every label: "25411 - CALDERWOOD - D1" (job
+// number, job name, zone), straight from the report's Project & Zone Number.
+// Too long for the space: the text steps down in size, then the job name is
+// cut short, whole words first. Job number and zone are never cut.
+function labelHeadParts(p){
+  return [p.jobNo, p.jobName, p.zone].map(s => String(s || '').trim().toUpperCase());
+}
+function fitHeadLine(p, maxW, size, minSize){
+  const [no, name, zone] = labelHeadParts(p);
+  const join = n => [no, n, zone].filter(Boolean).join(' - ');
+  for(let s = size; s >= minSize; s -= 4){
+    if(textWidth(join(name), s) <= maxW) return { text: join(name), size: s };
+  }
+  // Drop whole words from the end of the name; a single word too long is cut.
+  let words = name.split(/\s+/).filter(Boolean);
+  while(words.length > 1 && textWidth(join(words.join(' ')), minSize) > maxW) words.pop();
+  let n = words.join(' ');
+  while(n && textWidth(join(n), minSize) > maxW) n = n.slice(0, -1).trimEnd();
+  return { text: join(n), size: minSize };
+}
+// Room to leave for a right-aligned word next to other text. Generous on
+// purpose: the printer squashes text that is wider than its box (Dec 2026,
+// the work order printed on top of itself).
+function roomFor(text, size){ return Math.ceil(String(text).length * size * 0.66); }
+
+/* The Austruss mark (from the old operator page), drawn from its shapes in a
+   unit square, y down: an orange block with a white triangle cut out, and a
+   grey bar along the bottom whose left end follows the triangle's slope. The
+   printer only does black, so both colours print black with a thin white gap
+   above the bar. On a label it sits white on the black top bar. */
+const LOGO_ASPECT = 116 / 138;   // width / height
+function inPolygon(px, py, poly){
+  let c = false;
+  for(let i = 0, j = poly.length - 1; i < poly.length; j = i++){
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if(((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / (yj - yi) + xi)) c = !c;
+  }
+  return c;
+}
+// A { t: 'bits' } box: the logo h dots tall, white on black, with pad dots of
+// black round it.
+function logoBox(x, y, h, pad){
+  const w = Math.round(h * LOGO_ASPECT);
+  const top = 0.167, tx = 0.81, bar = 0.848, slope = tx / (1 - top);
+  const gy = Math.max(2, Math.round(h * 0.035)) / h;
+  const by = bar + gy, bx = (1 - by) * slope, gx = gy * 1.6;
+  const orange = [[0, 0], [1, 0], [1, bar], [tx, bar], [tx, top], [0, 1]];
+  const grey = [[bx + gx, by], [1, by], [1, 1], [gx, 1]];
+  const rows = [];
+  for(let r = 0; r < h + 2 * pad; r++){
+    const row = [];
+    for(let c = 0; c < w + 2 * pad; c++){
+      const u = (c - pad + 0.5) / w, v = (r - pad + 0.5) / h;
+      const inLogo = u > 0 && u < 1 && v > 0 && v < 1 && (inPolygon(u, v, orange) || inPolygon(u, v, grey));
+      row.push(!inLogo);   // true = black dot
+    }
+    rows.push(row);
+  }
+  return { t: 'bits', x, y, w: w + 2 * pad, h: h + 2 * pad, rows };
+}
+// The black bar across the top with the logo at its left. Returns the boxes
+// and where the text can start.
+function labelTopBar(g, barH){
+  const pad = Math.round(8 * g.s);
+  const logo = logoBox(g.m - pad, 0, barH - 2 * pad, pad);
+  // The two bars overlap the logo's own black edge a little, so the print
+  // dialog shows no hairline seam either side of it.
+  const ov = Math.round(2 * g.s);
+  return {
+    items: [
+      { t: 'rect', x: 0, y: 0, w: logo.x + ov, h: barH },
+      { t: 'rect', x: logo.x + logo.w - ov, y: 0, w: g.w - logo.x - logo.w + ov, h: barH },
+      logo
+    ],
+    textX: logo.x + logo.w + g.gap
+  };
 }
 
-// One label per piece: job and zone along the top with "3/21" on the right,
-// the mark as big as fits, any comment ("CUT ON SITE"), then profile and
-// length along the bottom with the work order on the right.
+/* Piece label (bay's pick, Dec 2026 sample #07 + logo): black bar along the
+   top with the logo, "25411 - JOB NAME - F1" and "3/21" in white, the mark
+   as big as fits, any comment ("CUT ON SITE"), then profile + length and the
+   work order along the bottom. */
 function pieceLabelLayout(p, cfg){
   const g = labelGeom(cfg);
   const inner = g.w - 2 * g.m;
-  const items = [];
+  const head = Math.round(LABEL_HEAD * g.s);
+  const barH = g.m + head + g.gap;
+  const bar = labelTopBar(g, barH);
+  const items = bar.items.slice();
   const count = p.of ? p.n + '/' + p.of : '';
-  const countW = count ? textWidth(count, g.t) : 0;
-  const top = [p.jobNo ? 'JOB ' + p.jobNo : '', zoneText(p.zone)].filter(Boolean).join('  ');
-  items.push({ t: 'text', x: g.m, y: g.m, w: inner - (countW ? countW + g.gap : 0), size: g.t, align: 'L', text: top });
-  if(count) items.push({ t: 'text', x: g.w - g.m - countW, y: g.m, w: countW, size: g.t, align: 'R', text: count });
+  const countW = count ? roomFor(count, head) : 0;
+  const right = g.w - g.m;
+  const headW = right - bar.textX - (countW ? countW + g.gap : 0);
+  const line = fitHeadLine(p, headW, head, g.t - Math.round(8 * g.s));
+  items.push({ t: 'text', x: bar.textX, y: Math.round((barH - line.size) / 2), w: headW, size: line.size, align: 'L', text: line.text, inv: true });
+  if(count) items.push({ t: 'text', x: right - countW, y: Math.round((barH - head) / 2), w: countW, size: head, align: 'R', text: count, inv: true });
   const bottomY = g.h - g.m - g.t;
   const wo = p.workOrderId || '';
-  const woW = wo ? textWidth(wo, g.t) : 0;
+  const woW = wo ? roomFor(wo, g.t) : 0;
   items.push({ t: 'text', x: g.m, y: bottomY, w: inner - (woW ? woW + g.gap : 0), size: g.t, align: 'L',
     text: [p.profile, p.length ? Math.round(p.length) + ' mm' : ''].filter(Boolean).join('  ') });
-  if(wo) items.push({ t: 'text', x: g.w - g.m - woW, y: bottomY, w: woW, size: g.t, align: 'R', text: wo });
+  if(wo) items.push({ t: 'text', x: right - woW, y: bottomY, w: woW, size: g.t, align: 'R', text: wo });
   const comment = p.comment ? String(p.comment).toUpperCase() : '';
-  const bandTop = g.m + g.t + g.gap;
+  const bandTop = barH + g.gap;
   const bandBottom = bottomY - g.gap - (comment ? g.t + g.gap : 0);
   const markH = fitFont(p.mark, inner, bandBottom - bandTop);
   const markY = bandTop + Math.round((bandBottom - bandTop - markH) / 2);
@@ -3351,7 +3434,7 @@ function pieceLabelLayout(p, cfg){
 function pieceLabelZpl(p, cfg){ return layoutZpl(pieceLabelLayout(p, cfg)); }
 
 // QR size: modules per side for byte-mode data at error correction M
-// (versions 1-15). The QR fills the label's height on the right.
+// (versions 1-15).
 const QR_M_BYTES = [14, 26, 42, 62, 84, 106, 122, 152, 180, 213, 251, 287, 331, 362, 412];
 function qrModules(len){
   const v = QR_M_BYTES.findIndex(c => c >= len) + 1 || QR_M_BYTES.length;
@@ -3359,59 +3442,93 @@ function qrModules(len){
 }
 function packQrData(pack, job){ return job.permalink || ((job.workOrderId || '') + ' PACK ' + pack.number); }
 
-// Lays a pack's contents ("R100 x21") out in columns beside the QR. A pack
-// too big for one label carries on to a second ("PACK 3  2/2") rather than
-// shrinking the text.
+/* Pack label (bay's pick, Dec 2026 sample #36 + logo): black bar along the
+   top with the logo, "25411 - JOB NAME - F1" and the work order in white;
+   underneath, a big "PACK 2", the contents in columns and pieces + kg, with
+   the QR (the Smartsheet row) filling the space on the right. A pack too big
+   for one label carries on to the next ("PACK 3  2/2") rather than shrinking
+   the text. */
 function packLabelPages(contents, cfg, qrLen){
   const g = labelGeom(cfg);
+  const barH = g.m + g.t + g.gap;
+  const qrTop = barH + g.gap;
   const modules = qrModules(qrLen || 80);
-  const mag = Math.max(1, Math.min(12, Math.floor((g.h - 2 * g.m) / modules)));
+  const mag = Math.max(1, Math.min(10, Math.floor((g.h - g.m - qrTop) / modules)));
   const qrSize = mag * modules;
   const qrX = g.w - g.m - qrSize;
   const textW = qrX - g.m - 2 * g.gap;
   const lineH = g.t + g.gap;
-  const rows = Math.max(1, Math.floor((g.h - 2 * g.m + g.gap) / lineH));
-  const rowsPer = Math.max(1, rows - 3);   // 3 header lines
-  const widest = contents.reduce((mx, c) => Math.max(mx, textWidth(c.mark + ' x' + c.qty, g.t)), textWidth('R100 x10', g.t));
+  const titleY = qrTop;
+  const titleH = Math.round(PACK_TITLE * g.s);
+  const listY = titleY + titleH + g.gap;
+  const footY = g.h - g.m - g.t;
+  const rowsPer = Math.max(1, Math.floor((footY - listY) / lineH));
+  const widest = contents.reduce((mx, c) => Math.max(mx, roomFor(c.mark + ' x' + c.qty, g.t)), roomFor('R100 x10', g.t));
   const colW = widest + g.gap;
   const colsPer = Math.max(1, Math.floor((textW + g.gap) / colW));
   const per = rowsPer * colsPer;
   const pages = [];
   for(let i = 0; i < contents.length; i += per) pages.push(contents.slice(i, i + per));
-  return { pages: pages.length ? pages : [[]], rowsPer, colsPer, colW, lineH, mag, modules, qrSize, qrX, textW, g };
+  return { pages: pages.length ? pages : [[]], rowsPer, colsPer, colW, lineH, mag, modules, qrSize, qrX, qrTop, textW,
+    barH, titleY, titleH, listY, footY, g };
 }
 function packLabelLayouts(pack, job, cfg){
   const data = packQrData(pack, job);
   const lay = packLabelPages(pack.contents, cfg, data.length);
   const g = lay.g;
   const totalPcs = pack.contents.reduce((a, c) => a + c.qty, 0);
-  const jobLine = [job.jobNo ? 'JOB ' + job.jobNo : (job.workOrderId || ''), zoneText(job.zone)].filter(Boolean).join('  ');
   const sumLine = totalPcs + ' PCS' + (pack.kg ? '  ' + Math.round(pack.kg) + ' KG' : '');
+  const right = g.w - g.m;
   return lay.pages.map((entries, pi) => {
-    const items = [];
-    const line = (i, text) => items.push({ t: 'text', x: g.m, y: g.m + i * lay.lineH, w: lay.textW, size: g.t, align: 'L', text });
-    line(0, 'PACK ' + pack.number + (lay.pages.length > 1 ? '  ' + (pi + 1) + '/' + lay.pages.length : ''));
-    line(1, jobLine);
-    line(2, sumLine);
+    const bar = labelTopBar(g, lay.barH);
+    const items = bar.items.slice();
+    const wo = job.workOrderId || '';
+    const woW = wo ? roomFor(wo, g.t) : 0;
+    const headW = right - bar.textX - (woW ? woW + g.gap : 0);
+    const line = fitHeadLine(job, headW, g.t, g.t - Math.round(8 * g.s));
+    items.push({ t: 'text', x: bar.textX, y: Math.round((lay.barH - line.size) / 2), w: headW, size: line.size, align: 'L', text: line.text, inv: true });
+    if(wo) items.push({ t: 'text', x: right - woW, y: Math.round((lay.barH - g.t) / 2), w: woW, size: g.t, align: 'R', text: wo, inv: true });
+    const title = 'PACK ' + pack.number + (lay.pages.length > 1 ? '  ' + (pi + 1) + '/' + lay.pages.length : '');
+    items.push({ t: 'text', x: g.m, y: lay.titleY, w: lay.textW, size: Math.min(lay.titleH, fitFont(title, lay.textW, lay.titleH)), align: 'L', text: title, big: true });
     entries.forEach((c, i) => {
       const col = Math.floor(i / lay.rowsPer), row = i % lay.rowsPer;
-      items.push({ t: 'text', x: g.m + col * lay.colW, y: g.m + (3 + row) * lay.lineH, w: lay.colW - g.gap, size: g.t, align: 'L', text: c.mark + ' x' + c.qty });
+      items.push({ t: 'text', x: g.m + col * lay.colW, y: lay.listY + row * lay.lineH, w: lay.colW - g.gap, size: g.t, align: 'L', text: c.mark + ' x' + c.qty });
     });
+    items.push({ t: 'text', x: g.m, y: lay.footY, w: lay.textW, size: g.t, align: 'L', text: sumLine });
     // QR: the job's Smartsheet row, so a pack can be traced back from the yard.
-    items.push({ t: 'qr', x: lay.qrX, y: Math.round((g.h - lay.qrSize) / 2), mag: lay.mag, modules: lay.modules, data });
+    items.push({ t: 'qr', x: lay.qrX, y: lay.qrTop + Math.round((g.h - g.m - lay.qrTop - lay.qrSize) / 2), mag: lay.mag, modules: lay.modules, data });
     return { w: g.w, h: g.h, s: g.s, items };
   });
 }
 function packLabelZpl(pack, job, cfg){ return packLabelLayouts(pack, job, cfg).map(layoutZpl).join('\n'); }
 
+function bitsHex(b){
+  const bpr = Math.ceil(b.w / 8);
+  let hex = '';
+  b.rows.forEach(row => {
+    for(let k = 0; k < bpr; k++){
+      let v = 0;
+      for(let i = 0; i < 8; i++) if(row[k * 8 + i]) v |= 128 >> i;
+      hex += (v < 16 ? '0' : '') + v.toString(16).toUpperCase();
+    }
+  });
+  return { bpr, hex };
+}
 function layoutZpl(L){
   let z = '^XA^CI28^PW' + L.w + '^LL' + L.h + '^LH0,0';
   const bold = Math.max(1, Math.round(2 * L.s));
   L.items.forEach(it => {
-    if(it.t === 'text'){
-      const fd = '^A0N,' + it.size + ',' + it.size + '^FB' + it.w + ',1,0,' + it.align + '^FD' + zplText(it.text) + '^FS';
+    if(it.t === 'rect'){
+      z += '^FO' + it.x + ',' + it.y + '^GB' + it.w + ',' + it.h + ',' + Math.min(it.w, it.h) + '^FS';
+    } else if(it.t === 'bits'){
+      const { bpr, hex } = bitsHex(it);
+      z += '^FO' + it.x + ',' + it.y + '^GFA,' + bpr * it.h + ',' + bpr * it.h + ',' + bpr + ',' + hex + '^FS';
+    } else if(it.t === 'text'){
+      // White on the black bar: ^FR prints the text in reverse. Only once,
+      // a second reversed pass would cancel the first where they overlap.
+      const fd = '^A0N,' + it.size + ',' + it.size + '^FB' + it.w + ',1,0,' + it.align + (it.inv ? '^FR' : '') + '^FD' + zplText(it.text) + '^FS';
       // Twice, a couple of dots apart: font 0 is bold, this makes it bolder.
-      (it.big ? [0] : [0, bold]).forEach(o => { z += '^FO' + (it.x + o) + ',' + it.y + fd; });
+      (it.big || it.inv ? [0] : [0, bold]).forEach(o => { z += '^FO' + (it.x + o) + ',' + it.y + fd; });
     } else if(it.t === 'qr'){
       // Model 2, error correction M: fewer, bigger squares than H or Q.
       z += '^FO' + it.x + ',' + it.y + '^BQN,2,' + it.mag + '^FDMA,' + zplText(it.data) + '^FS';
@@ -3426,14 +3543,31 @@ function layoutHtml(L, cfg, qrFactory){
   const dpmm = L.w / cfg.widthMm;
   const mm = d => (d / dpmm).toFixed(2) + 'mm';
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const at = it => 'position:absolute;left:' + mm(it.x) + ';top:' + mm(it.y) + ';';
   return '<div class="hl-page">' + L.items.map(it => {
+    if(it.t === 'rect'){
+      return '<div class="hl-ink" style="' + at(it) + 'width:' + mm(it.w) + ';height:' + mm(it.h) + ';background:#000;"></div>';
+    }
+    if(it.t === 'bits'){
+      let path = '';
+      it.rows.forEach((row, r) => {
+        for(let c = 0; c < it.w; c++){
+          if(!row[c]) continue;
+          let e = c;
+          while(e < it.w && row[e]) e++;
+          path += 'M' + c + ' ' + r + 'h' + (e - c) + 'v1h-' + (e - c) + 'z';
+          c = e;
+        }
+      });
+      return '<svg class="hl-logo" style="' + at(it) + 'width:' + mm(it.w) + ';height:' + mm(it.h) + '" viewBox="0 0 ' + it.w + ' ' + it.h + '" shape-rendering="crispEdges"><path d="' + path + '" fill="#000"/></svg>';
+    }
     if(it.t === 'text'){
-      return '<div style="position:absolute;left:' + mm(it.x) + ';top:' + mm(it.y) + ';width:' + mm(it.w) + ';height:' + mm(it.size) +
+      return '<div style="' + at(it) + 'width:' + mm(it.w) + ';height:' + mm(it.size) +
         ';font:900 ' + mm(it.size) + '/1 \'Arial Narrow\',Arial,Helvetica,sans-serif;text-align:' + ({ L: 'left', C: 'center', R: 'right' }[it.align]) +
-        ';white-space:pre;overflow:hidden;">' + esc(it.text) + '</div>';
+        ';white-space:pre;overflow:hidden;' + (it.inv ? 'color:#fff;' : '') + '">' + esc(it.text) + '</div>';
     }
     const size = it.mag * it.modules;
-    const box = 'position:absolute;left:' + mm(it.x) + ';top:' + mm(it.y) + ';width:' + mm(size) + ';height:' + mm(size) + ';';
+    const box = at(it) + 'width:' + mm(size) + ';height:' + mm(size) + ';';
     if(!qrFactory) return '<div style="' + box + 'border:1px solid #000;font:8pt Arial;display:flex;align-items:center;justify-content:center;text-align:center;">QR not available</div>';
     const q = qrFactory(0, 'M');
     q.addData(it.data);
@@ -4423,19 +4557,29 @@ function toggleDone(it){
 
 // Job number and zone for labels: from the yard list, or failing that from
 // the report's "Project & Zone Number" ("25411 - The Ponds - F1").
+// The report's Project & Zone Number is "25411 - Calderwood - F1": job
+// number, job name, zone. The yard list's job number wins if it has one; the
+// zone comes from the report ("F1"), falling back to the yard list's
+// ("ZONE F1" -> "F1").
+function projectParts(j){ return String(j.zone || '').split(/\s+-\s+/).map(s => s.trim()).filter(Boolean); }
 function labelJobNo(j){
   if(j.jobNo) return j.jobNo;
   const m = String(j.zone || '').match(/^\s*(\d{4,6})\b/);
   return m ? m[1] : '';
 }
+function labelJobName(j){
+  const parts = projectParts(j);
+  if(/^\d{4,6}$/.test(parts[0] || '')) parts.shift();
+  return parts.length > 1 ? parts.slice(0, -1).join(' - ') : '';
+}
 function labelZone(j){
-  if(j.yardZone) return j.yardZone;
-  const parts = String(j.zone || '').split(/\s+-\s+/);
-  return parts.length > 1 ? parts[parts.length - 1] : '';
+  const parts = projectParts(j);
+  if(parts.length > 1) return parts[parts.length - 1];
+  return String(j.yardZone || '').replace(/^\s*zone\s+/i, '');
 }
 function pieceParams(it, n){
   const j = AppState.job;
-  return { mark: it.mark, jobNo: labelJobNo(j), zone: labelZone(j), workOrderId: j.workOrderId,
+  return { mark: it.mark, jobNo: labelJobNo(j), jobName: labelJobName(j), zone: labelZone(j), workOrderId: j.workOrderId,
     profile: profileLabel(it), length: it.length, comment: it.comment, n, of: it.qty };
 }
 
@@ -4861,7 +5005,7 @@ function packKg(p){
 }
 function packJob(){
   const j = AppState.job;
-  return { jobNo: labelJobNo(j), zone: labelZone(j), workOrderId: j.workOrderId, permalink: j.permalink };
+  return { jobNo: labelJobNo(j), jobName: labelJobName(j), zone: labelZone(j), workOrderId: j.workOrderId, permalink: j.permalink };
 }
 async function printPack(p){
   const cfg = Store.getLabelCfg();

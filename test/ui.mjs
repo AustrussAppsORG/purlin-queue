@@ -131,7 +131,7 @@ await settle();
 const zpl = window.__zebra.join('');
 check((zpl.match(/\^XA/g) || []).length === 20, '20 piece labels sent to the printer for R102 x20 (got ' + (zpl.match(/\^XA/g) || []).length + ')');
 check(zpl.includes('^FDR102^FS') && zpl.includes('1/20') && zpl.includes('20/20'), 'labels carry the mark and n/of');
-check(zpl.includes('^FDJOB 25411  ZONE F1^FS') && zpl.includes('^FDW-14551^FS'), 'labels carry job, zone and work order from the yard list');
+check(zpl.includes('^FR^FD25411 - THE PONDS - F1^FS') && zpl.includes('^FDW-14551^FS'), 'labels carry job number - job name - zone and the work order');
 check(!/GAL/.test(zpl), 'no finish (GAL) on the labels');
 check(posted.some(e => e.event === 'set_done' && e.item_key === 'R102' && e.data.done === 20 && e.work_order_id === 'W-14551'), 'R102 saved as done to Supabase');
 check(posted.some(e => e.event === 'print' && e.item_key === 'R102' && e.data.labels === 20), 'print logged');
@@ -216,7 +216,7 @@ check(posted.some(e => e.event === 'set_done' && e.item_key === 'R118' && e.data
 const pz = window.__zebra.join('');
 check(pz.includes('PACK 1') && pz.includes('R102 x20') && pz.includes('R116 x1') && pz.includes('R118 x1'), 'pack label printed with contents');
 check(pz.includes('^FDMA,https://app.smartsheet.com/sheets/abc?rowId=11^FS'), 'pack label QR is the row link');
-check(pz.includes('^FDJOB 25411  ZONE F1^FS'), 'pack label carries job and zone');
+check(pz.includes('^FR^FD25411 - THE PONDS - F1^FS') && pz.includes('^FR^FDW-14551^FS'), 'pack label carries job number - job name - zone and the work order');
 check($$('.pack-card').length === 1 && $('.pack-card .cdot'), 'pack listed, with the colour dot');
 check($('#packsSummary').textContent === '22 / 179 pcs packed', 'packs summary updates');
 click($('#btnNewPack'));
