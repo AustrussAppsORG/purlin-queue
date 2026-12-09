@@ -2497,7 +2497,13 @@ var qrcode = function() {
   .time-inputs input{width:64px;min-height:46px;padding:0 10px;border:2px solid var(--line);border-radius:10px;font:inherit;font-size:17px;font-weight:800;text-align:right;}
   .time-inputs span{font-size:13px;color:var(--muted);font-weight:700;margin-right:6px;}
   .linkbtn{border:none;background:none;padding:0;color:var(--orange-dark);font:inherit;font-weight:800;text-decoration:underline;}
-  .item-row .unote{display:inline-block;padding:2px 8px;border-radius:6px;background:#FFF6C7;color:#6B5A00;font-size:12.5px;font-weight:800;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .note-btn{position:relative;flex-shrink:0;width:46px;height:46px;border-radius:11px;border:2px dashed #CFC9C1;background:transparent;font-size:19px;line-height:1;opacity:.55;padding:0;}
+  .note-btn .plus{position:absolute;right:3px;bottom:1px;font-size:13px;font-weight:900;color:var(--muted);}
+  .note-btn.has{opacity:1;border:2px solid #E0B400;background:#FFE680;}
+  .note-btn .dot{position:absolute;top:-5px;right:-5px;width:14px;height:14px;border-radius:50%;background:var(--orange);border:2px solid #fff;}
+  /* A yellow edge down the right of a row with a note, seen while scrolling. */
+  .item-row.has-note{box-shadow:inset -6px 0 0 #F2C200;}
+  .item-row .unote{display:inline-block;padding:2px 8px;border-radius:6px;background:#FFE680;border:1px solid #E0B400;color:#4A3E00;font-size:13px;font-weight:800;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   #btnViewSessions{min-height:44px;padding:0 16px;border:2px solid rgba(255,255,255,.25);border-radius:11px;background:transparent;color:#fff;font-size:14px;font-weight:700;flex-shrink:0;}
   #itemsSummary{display:flex;align-items:center;gap:14px;padding:7px 14px;background:var(--card);border-bottom:1px solid var(--line);}
   #itemsSummary .count{font-size:15px;font-weight:800;white-space:nowrap;}
@@ -2581,7 +2587,7 @@ var qrcode = function() {
   .item-row .doneof{font-size:13px;font-weight:800;color:var(--muted);text-align:right;min-width:52px;}
   .item-row.done .doneof{color:var(--good);}
   .print-btn{
-    flex-shrink:0;min-width:92px;min-height:46px;padding:0 12px;border:none;border-radius:11px;
+    flex-shrink:0;min-width:104px;min-height:46px;padding:0 12px;border:none;border-radius:11px;
     background:var(--orange);color:#fff;font-size:15px;font-weight:800;line-height:1.1;
   }
   .print-btn:active{background:var(--orange-dark);}
@@ -2894,7 +2900,7 @@ var qrcode = function() {
    CONFIG
    ========================================================================= */
 // Shown in Settings, to check which version a tablet has loaded.
-const APP_VERSION = '2026-12-09c';
+const APP_VERSION = '2026-12-09d';
 
 const CONFIG = {
   // "Purlin - Work Orders" report: every Purlins work order on the Work Order
@@ -4498,7 +4504,7 @@ function itemRow(it){
   const d = doneOf(it);
   const full = d >= it.qty;
   const row = document.createElement('div');
-  row.className = 'item-row' + (full ? ' done' : d ? ' part' : '');
+  row.className = 'item-row' + (full ? ' done' : d ? ' part' : '') + (noteOf(it) ? ' has-note' : '');
   shadeRow(row, it);
   // Paint mode: +1 on the left, Add all on the right (eraser: Clear).
   const pc = paintColour(AppState.paint);
@@ -4525,8 +4531,12 @@ function itemRow(it){
         (noteOf(it) ? '<span class="unote" title="' + escapeHtml(noteOf(it)) + '">&#128221; ' + escapeHtml(shortNote(noteOf(it))) + '</span>' : '') +
         colourNote(it) + '</div>' : '') +
     '</div>' +
+    '<button class="note-btn' + (noteOf(it) ? ' has' : '') + '" title="' + (noteOf(it) ? 'Note: ' + escapeHtml(noteOf(it)) : 'Add a note') + '">&#128221;' +
+      (noteOf(it) ? '<span class="dot"></span>' : '<span class="plus">+</span>') + '</button>' +
     '<div class="doneof">' + d + '/' + it.qty + '</div>' +
     right;
+  // The note button works the same in every mode.
+  row.querySelector('.note-btn').onclick = e => { e.stopPropagation(); openNoteSheet(it); };
   if(AppState.paint){
     row.querySelectorAll('[data-p]').forEach(b => b.onclick = e => {
       e.stopPropagation();
@@ -4632,6 +4642,25 @@ function setItemNote(it, text){
   if(text === noteOf(it)) return;
   if(text) AppState.state.notes[it.key] = text; else delete AppState.state.notes[it.key];
   recordEvent('set_note', it.key, { text, mark: it.mark });
+}
+// One tap from the row: just the note for that purlin line.
+function openNoteSheet(it){
+  const had = noteOf(it);
+  const sheet = openSheet('<h2>&#128221; Note on ' + escapeHtml(it.mark) + ' &times;' + it.qty + '</h2>' +
+    '<p class="sub" style="margin-bottom:8px;">' + Math.round(it.length) + ' mm &middot; ' + escapeHtml(profileLabel(it)) +
+      (it.comment ? ' &middot; yard list says <b style="color:var(--orange-dark);">' + escapeHtml(it.comment) + '</b>' : '') + '</p>' +
+    '<textarea class="note-input" id="qNote" rows="4" maxlength="500" placeholder="e.g. 2 came off bent, recut tomorrow">' + escapeHtml(had) + '</textarea>' +
+    '<div class="btn-row" style="margin-top:12px;">' +
+      (had ? '<button class="btn outline" data-a="clear">Delete note</button>' : '<button class="btn outline" data-a="close">Cancel</button>') +
+      '<button class="btn secondary" data-a="save">Save note</button></div>');
+  const ta = sheet.querySelector('#qNote');
+  setTimeout(() => { try{ ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }catch(e){} }, 50);
+  const done = text => { setItemNote(it, text); closeSheet(); renderItems(); };
+  const close = sheet.querySelector('[data-a=close]');
+  if(close) close.onclick = closeSheet;
+  const clear = sheet.querySelector('[data-a=clear]');
+  if(clear) clear.onclick = () => { done(''); toast('Note deleted', 'ok'); };
+  sheet.querySelector('[data-a=save]').onclick = () => { done(ta.value); if(ta.value.trim()) toast('Note saved on ' + it.mark, 'ok'); };
 }
 function setJobNote(text){
   text = String(text || '').trim();
@@ -4773,6 +4802,8 @@ function openItemSheet(it){
     '<h2>' + escapeHtml(it.mark) + ' &times;' + it.qty + '</h2>' +
     '<p class="sub" style="margin-bottom:6px;">' + Math.round(it.length) + ' mm &middot; ' + escapeHtml(profileLabel(it)) +
       (it.comment ? ' &middot; <b style="color:var(--orange-dark);">' + escapeHtml(it.comment) + '</b>' : '') + '</p>' +
+    '<div class="sheet-section"><div class="lbl">Note on ' + escapeHtml(it.mark) + '</div>' +
+      '<textarea class="note-input" id="sNote" rows="2" maxlength="500" placeholder="e.g. 2 short, recut tomorrow">' + escapeHtml(noteOf(it)) + '</textarea></div>' +
     '<div class="sheet-section"><div class="lbl">Pieces done</div><div class="sheet-line">' +
       '<div class="stepper"><button data-a="d-">&minus;</button><span class="v" id="sDone"></span><button data-a="d+">+</button></div>' +
       '<div class="grow"></div><button class="btn outline" style="width:auto;" data-a="d0">None</button>' +
@@ -4784,8 +4815,6 @@ function openItemSheet(it){
     '<div class="sheet-section"><div class="lbl">Colour of the pieces done</div><div class="sheet-line" id="sColours" style="flex-wrap:wrap;">' +
       PAINT_COLOURS.map(c => '<button class="swatch" data-col="' + c.key + '" title="' + c.key + '" style="background:' + c.accent + ';"></button>').join('') +
       '<button class="swatch eraser" data-col="" title="No colour">&#10005;</button></div><div id="sColNote"></div></div>' +
-    '<div class="sheet-section"><div class="lbl">Note on ' + escapeHtml(it.mark) + '</div>' +
-      '<textarea class="note-input" id="sNote" rows="2" maxlength="500" placeholder="e.g. 2 short, recut tomorrow">' + escapeHtml(noteOf(it)) + '</textarea></div>' +
     '<button class="btn outline" style="margin-top:6px;" data-a="pdf">&#128196; Show in yard list (page ' + it.page + ')</button>' +
     '<div class="btn-row" style="margin-top:10px;"><button class="btn outline" data-a="close">Close</button><button class="btn secondary" data-a="save">Save done</button></div>');
   const paint = () => {

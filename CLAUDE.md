@@ -150,7 +150,10 @@ and prints the pack label.
 
 ## Notes and job times
 
-- **Item notes**: the item sheet has a note box; the note is kept however the
+- **Item notes**: every row has a 📝 button (works in every mode) that opens
+  just the note (`openNoteSheet`: Save / Delete note). A row with a note gets a
+  filled yellow button with an orange dot and a yellow right edge
+  (`.has-note`). The item sheet also has a note box, at the top; the note is kept however the
   sheet is left (Close too) and only saved if it changed. The row shows it
   cut to about 40 characters (`shortNote`) in a yellow chip, beside the yard
   list's own comment (orange).
