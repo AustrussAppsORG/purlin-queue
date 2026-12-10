@@ -49,6 +49,12 @@ are separate files on purpose, never merge them.
   Work Order sheet `8417646009601924`. To do / Completed is split on the
   Complete column. Order: Scheduled Start Date first where it's filled in
   (mostly blank as of Dec 2026), then the report's own row order.
+- **Sort** on the Jobs screen: Schedule (that order), Thin gauge first or
+  Thick gauge first (the bay asked, Dec 2026, to cut coil changes). The gauge
+  sorts group jobs under headings, 1.9 only / 1.9 + 2.4 mixed / 2.4 only
+  (reversed for thick), schedule order inside each, no gauge last
+  (`jobGauges` from P_Size, `gaugeGroups`; DOM-free, tested). Each card has a
+  gauge badge. The choice lasts until the app is closed (not saved).
 - Useful report columns: Primary, Complete, Project & Zone Number, Work Order
   Type, Scheduled Start/End Date, P_Purpose (Site/Factory), P_Size #1-5,
   P_Meters #n, P_Total Weight (kg).
@@ -191,7 +197,8 @@ this). Buttons stay at least 46px for gloves.
   bay from printed samples (Dec 2026, piece #07 and pack #36 + logo). Rules,
   unit tested:
   - a black bar across the top of both labels with the Austruss mark at its
-    left (`labelTopBar`, `logoBox`: drawn from shapes, white on black, sent
+    left (`labelTopBar`, `logoBox`: drawn from shapes measured off the official
+    logo PNG, the orange and grey printed white on black, sent
     as a `^GFA` bitmap) and white text (`^FR`, printed once);
   - the bar's text is "25411 - JOB NAME - F1": job number, job name, zone,
     from the report's Project & Zone Number (`labelJobNo`, `labelJobName`,

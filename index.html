@@ -2440,6 +2440,14 @@ var qrcode = function() {
   }
   #jobListTabs button.active{background:var(--charcoal);border-color:var(--charcoal);color:#fff;}
   #jobSearchBar{display:flex;align-items:center;gap:8px;margin-bottom:10px;}
+  #jobSort{display:flex;align-items:center;gap:6px;margin-bottom:10px;flex-wrap:wrap;}
+  #jobSort .lbl{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-right:4px;}
+  #jobSort button{min-height:46px;padding:0 16px;border-radius:12px;border:2px solid var(--border, #DDD7CF);background:#fff;font-size:15px;font-weight:800;color:var(--text);}
+  #jobSort button.active{background:var(--charcoal);border-color:var(--charcoal);color:#fff;}
+  .job-group{display:flex;align-items:baseline;justify-content:space-between;margin:18px 2px 8px;padding-bottom:6px;border-bottom:3px solid var(--orange);font-size:18px;font-weight:800;}
+  .job-group:first-child{margin-top:4px;}
+  .job-group .n{font-size:13px;font-weight:700;color:var(--muted);}
+  .gauge-token{display:inline-block;margin-left:10px;padding:3px 9px;border-radius:7px;background:#fff;color:var(--charcoal);font-size:13px;font-weight:900;letter-spacing:.02em;}
   #jobSearchInput{flex:1;}
   #btnClearJobSearch{min-height:var(--tap);padding:0 16px;border:none;border-radius:12px;background:var(--charcoal-2);color:#fff;font-size:14px;font-weight:700;display:none;}
   .job-card{
@@ -2742,6 +2750,12 @@ var qrcode = function() {
           <input type="text" id="jobSearchInput" placeholder="Search work order or zone..." autocomplete="off">
           <button id="btnClearJobSearch">Clear</button>
         </div>
+        <div id="jobSort">
+          <span class="lbl">Sort</span>
+          <button data-sort="schedule" class="active">Schedule</button>
+          <button data-sort="thin">Thin gauge first</button>
+          <button data-sort="thick">Thick gauge first</button>
+        </div>
         <button class="btn secondary row-gap" id="btnRefreshJobs">Refresh list</button>
         <div id="jobListContainer"></div>
       </div>
@@ -2900,7 +2914,7 @@ var qrcode = function() {
    CONFIG
    ========================================================================= */
 // Shown in Settings, to check which version a tablet has loaded.
-const APP_VERSION = '2026-12-09e';
+const APP_VERSION = '2026-12-10a';
 
 const CONFIG = {
   // "Purlin - Work Orders" report: every Purlins work order on the Work Order
@@ -3428,7 +3442,7 @@ function roomFor(text, size){ return Math.ceil(String(text).length * size * 0.66
    grey bar along the bottom whose left end follows the triangle's slope. The
    printer only does black, so both colours print black with a thin white gap
    above the bar. On a label it sits white on the black top bar. */
-const LOGO_ASPECT = 116 / 138;   // width / height
+const LOGO_ASPECT = 200 / 240;   // width / height, from the official logo PNG
 function inPolygon(px, py, poly){
   let c = false;
   for(let i = 0, j = poly.length - 1; i < poly.length; j = i++){
@@ -3441,7 +3455,9 @@ function inPolygon(px, py, poly){
 // black round it.
 function logoBox(x, y, h, pad){
   const w = Math.round(h * LOGO_ASPECT);
-  const top = 0.167, tx = 0.81, bar = 0.848, slope = tx / (1 - top);
+  // Measured from the official logo PNG (Dec 2026): the white triangle's top,
+  // its upright edge and the grey band, as fractions of the square.
+  const top = 0.178, tx = 0.808, bar = 0.847, slope = tx / (1 - top);
   const gy = Math.max(2, Math.round(h * 0.035)) / h;
   const by = bar + gy, bx = (1 - by) * slope, gx = gy * 1.6;
   const orange = [[0, 0], [1, 0], [1, bar], [tx, bar], [tx, top], [0, 1]];
@@ -3682,6 +3698,41 @@ function testLabelZpl(cfg){
 }
 
 /* =========================================================================
+   JOB GAUGES (DOM-free)
+   ========================================================================= */
+// Gauges (BMT) a job uses, from its P_Size columns ("EC250 x 1.90 BMT"):
+// ['1.9'], ['1.9', '2.4'], or [] when none are filled in.
+function jobGauges(job){
+  const g = new Set();
+  (job.sizes || []).forEach(s => {
+    const m = String(s.size || '').match(/x\s*(\d+(?:\.\d+)?)/i);
+    if(m) g.add(String(parseFloat(m[1])));
+  });
+  return [...g].sort((a, b) => a - b);
+}
+// The Jobs screen's gauge sort (the bay asked, Dec 2026: fewer coil
+// changes). Groups jobs by the gauges they use; thin first runs 1.9 only,
+// 1.9 + 2.4, 2.4 only, thick first the other way. Jobs with no gauge go last.
+// The order inside a group is kept (the schedule order).
+function gaugeGroups(jobs, thickFirst){
+  const map = new Map();
+  jobs.forEach(j => {
+    const g = jobGauges(j), key = g.join(' + ');
+    if(!map.has(key)) map.set(key, { key, gauges: g, jobs: [] });
+    map.get(key).jobs.push(j);
+  });
+  const groups = [...map.values()];
+  groups.forEach(gr => {
+    gr.label = !gr.gauges.length ? 'Gauge not given' : gr.gauges.length > 1 ? gr.key + ' mixed' : gr.key + ' only';
+  });
+  const lo = gr => +gr.gauges[0], hi = gr => +gr.gauges[gr.gauges.length - 1];
+  return groups.sort((a, b) => {
+    if(!a.gauges.length || !b.gauges.length) return !a.gauges.length - !b.gauges.length;
+    return thickFirst ? (hi(b) - hi(a)) || (lo(b) - lo(a)) : (lo(a) - lo(b)) || (hi(a) - hi(b));
+  });
+}
+
+/* =========================================================================
    APP STATE
    ========================================================================= */
 const Store = {
@@ -3722,6 +3773,7 @@ const Store = {
 
 const AppState = {
   jobList: 'todo',
+  jobSort: 'schedule',   // or 'thin' / 'thick' (gauge)
   jobSearchTerm: '',
   reportJobs: null,
   jobs: [],
@@ -4231,6 +4283,11 @@ document.querySelectorAll('#jobListTabs button').forEach(btn => btn.addEventList
   document.querySelectorAll('#jobListTabs button').forEach(b => b.classList.toggle('active', b === btn));
   applyJobList();
 }));
+document.querySelectorAll('#jobSort button').forEach(btn => btn.addEventListener('click', () => {
+  AppState.jobSort = btn.dataset.sort;
+  document.querySelectorAll('#jobSort button').forEach(b => b.classList.toggle('active', b === btn));
+  renderJobList();
+}));
 document.getElementById('jobSearchInput').addEventListener('input', e => {
   AppState.jobSearchTerm = e.target.value;
   document.getElementById('btnClearJobSearch').style.display = AppState.jobSearchTerm ? 'block' : 'none';
@@ -4304,32 +4361,46 @@ function renderJobList(){
     return;
   }
   container.innerHTML = '';
-  visible.forEach(job => {
-    const done = job.complete === 'Complete';
-    const div = document.createElement('div');
-    div.className = 'job-card';
-    div.innerHTML =
-      '<div class="card-top">' +
-        '<span class="wo-id">' + escapeHtml(job.workOrderId || '—') + '</span>' +
-        '<span class="status-tokens">' +
-          (job.liveSince ? '<span class="live-token"><span class="pulse"></span>In progress</span>' : '') +
-          '<span class="started-token' + (done ? ' complete' : job.started ? ' yes' : '') + '">' +
-            (done ? 'Complete' : job.started ? 'Started' : 'Not started') + '</span>' +
-        '</span>' +
-      '</div>' +
-      '<div class="card-body">' +
-        '<div class="zone">' + escapeHtml(job.zone) + '</div>' +
-        '<div class="meta">' +
-          purposeChip(job.purpose) +
-          job.sizes.map(s => '<span class="chip dark">' + escapeHtml(s.size.replace(/\s*BMT$/i, '')) +
-            (s.metres ? ' &middot; ' + Math.round(s.metres) + ' m' : '') + '</span>').join('') +
-          (job.weight ? '<span><b>' + Math.round(job.weight).toLocaleString() + '</b> kg</span>' : '') +
-          (job.startDate ? '<span><b>Start</b> ' + escapeHtml(formatDate(job.startDate)) + '</span>' : '') +
-        '</div>' +
-      '</div>';
-    div.addEventListener('click', () => openJob(job));
-    container.appendChild(div);
+  if(AppState.jobSort === 'schedule'){
+    visible.forEach(job => container.appendChild(jobCard(job)));
+    return;
+  }
+  gaugeGroups(visible, AppState.jobSort === 'thick').forEach(gr => {
+    const h = document.createElement('div');
+    h.className = 'job-group';
+    h.innerHTML = '<span>' + escapeHtml(gr.label) + '</span><span class="n">' + gr.jobs.length + (gr.jobs.length === 1 ? ' job' : ' jobs') + '</span>';
+    container.appendChild(h);
+    gr.jobs.forEach(job => container.appendChild(jobCard(job)));
   });
+}
+
+function jobCard(job){
+  const done = job.complete === 'Complete';
+  const gauges = jobGauges(job);
+  const div = document.createElement('div');
+  div.className = 'job-card';
+  div.innerHTML =
+    '<div class="card-top">' +
+      '<span><span class="wo-id">' + escapeHtml(job.workOrderId || '—') + '</span>' +
+        (gauges.length ? '<span class="gauge-token">' + escapeHtml(gauges.join(' + ')) + '</span>' : '') + '</span>' +
+      '<span class="status-tokens">' +
+        (job.liveSince ? '<span class="live-token"><span class="pulse"></span>In progress</span>' : '') +
+        '<span class="started-token' + (done ? ' complete' : job.started ? ' yes' : '') + '">' +
+          (done ? 'Complete' : job.started ? 'Started' : 'Not started') + '</span>' +
+      '</span>' +
+    '</div>' +
+    '<div class="card-body">' +
+      '<div class="zone">' + escapeHtml(job.zone) + '</div>' +
+      '<div class="meta">' +
+        purposeChip(job.purpose) +
+        job.sizes.map(s => '<span class="chip dark">' + escapeHtml(s.size.replace(/\s*BMT$/i, '')) +
+          (s.metres ? ' &middot; ' + Math.round(s.metres) + ' m' : '') + '</span>').join('') +
+        (job.weight ? '<span><b>' + Math.round(job.weight).toLocaleString() + '</b> kg</span>' : '') +
+        (job.startDate ? '<span><b>Start</b> ' + escapeHtml(formatDate(job.startDate)) + '</span>' : '') +
+      '</div>' +
+    '</div>';
+  div.addEventListener('click', () => openJob(job));
+  return div;
 }
 
 /* =========================================================================

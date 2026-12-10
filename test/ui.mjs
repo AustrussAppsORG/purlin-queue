@@ -106,6 +106,12 @@ check(cards.length === 1, 'To do shows only open Purlins work orders (got ' + ca
 check(cards[0] && cards[0].textContent.includes('W-14551') && cards[0].textContent.includes('Factory'), 'card shows work order and Factory');
 check(cards[0] && cards[0].querySelector('.live-token'), 'In progress token from an open session in Supabase');
 check(cards[0] && cards[0].textContent.includes('EC250 x 1.90'), 'card shows the size from P_Size');
+check(cards[0] && cards[0].querySelector('.gauge-token') && cards[0].querySelector('.gauge-token').textContent === '1.9', 'card shows its gauge');
+check(!$('.job-group'), 'schedule order has no gauge headings');
+click($('#jobSort button[data-sort=thin]'));
+check($('.job-group') && $('.job-group').textContent.includes('1.9 only') && $$('.job-card').length === 1, 'Thin gauge first groups jobs under a gauge heading');
+click($('#jobSort button[data-sort=schedule]'));
+check(!$('.job-group') && $$('.job-card').length === 1, 'back to schedule order');
 click($('#jobListTabs button[data-list=completed]'));
 check($$('.job-card').length === 1 && $('.job-card').textContent.includes('W-14550'), 'Completed list');
 click($('#jobListTabs button[data-list=todo]'));
