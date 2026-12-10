@@ -64,6 +64,11 @@ Job Info File, printed to PDF. Parsed with pdf.js 3.11.174 (cdnjs).
 - Columns: Rev. | Mark | Material | Size | Qty | Length | Finish | Comment /
   Pack List | F | P | L. Values are placed by x position under the headers,
   because cells can be blank and Material can contain spaces.
+- Some yard lists are saved as portrait pages flagged "turn 90°" (about 44
+  of 116 on the schedule in Dec 2026: Huntlee, Calderwood, Wagga Wagga...).
+  `getPageItems` takes every position as the page is shown (via the page's
+  viewport), y up from the bottom; the viewer's orange box uses the same.
+- Smartsheet's own `Weld Label` PDF is never offered either.
 - The header row is only on page 1. The Total row and Total Weight line are on
   the last page.
 - A mark can repeat with a different length (R121 at 7314 and 7316), so item
