@@ -26,7 +26,7 @@ const cut = appScript.indexOf(MARKER);
 if(cut < 0) throw new Error('APP STATE banner not found in index.html; update MARKER in test/parsers.mjs');
 const logic = appScript.slice(0, cut);
 const api = new Function(logic + `; return { CONFIG, groupRows, findHeaderColumns, parseYardList, parseSize, assignItemKeys,
-  replayEvents, piecesRemoveOne, labelsOwed, profileName, jobProfiles, profileCounts, shortNote, minutesText, sessionsMinutes, timesFrom, openSessionsFrom, packedQty, nextPackNumber, pieceLabelZpl, packLabelZpl, packLabelPages, testLabelZpl,
+  replayEvents, piecesRemoveOne, labelsOwed, shownComment, profileName, jobProfiles, profileCounts, shortNote, minutesText, sessionsMinutes, timesFrom, openSessionsFrom, packedQty, nextPackNumber, pieceLabelZpl, packLabelZpl, packLabelPages, testLabelZpl,
   zplText, labelDots, fitFont, getPageItems, pieceLabelLayout, packLabelLayouts, layoutHtml, fitHeadLine, colourSplit, colourAddOne, colourAll, colourBackground, piecesSplit, piecesAddOne, piecesAddAll, piecesDoneTo };`)();
 
 let failures = 0, checks = 0;
@@ -173,6 +173,11 @@ if(multi){
 console.log('Units');
 {
   // Made and labelled are separate (Dec 2026).
+  eq(api.shownComment('Cut on site'), '', 'Cut on site is not shown');
+  eq(api.shownComment(' CUT ON SITE '), '', 'Cut on site hidden in any case');
+  eq(api.shownComment('Cut on site - for capping'), 'for capping', 'Cut on site taken out of a longer comment');
+  eq(api.shownComment('For capping GI902'), 'For capping GI902', 'other comments kept');
+  eq(api.shownComment(''), '', 'no comment');
   eq(api.labelsOwed(6, 4), 2, 'owed: made but not labelled');
   eq(api.labelsOwed(3, 5), 0, 'owed never goes below 0 (one taken off after printing)');
   eq(api.piecesRemoveOne({ blue: 8, green: 2 }, 10, 'green'), { colours: { green: 1, blue: 8 }, done: 9 }, '-1 in green comes off green');
@@ -289,13 +294,15 @@ eq(api.parseSize('EC250 x 2.40 BMT'), { profile: 'EC250', gauge: '2.4' }, 'parse
   const cfg = { widthMm: 102, heightMm: 48, dpi: 203 };
   eq(api.labelDots(cfg).w, 815, 'label width dots at 203 dpi');
   eq(api.labelDots(cfg).h, 384, 'label height dots at 203 dpi');
-  const piece = { mark: 'R10^05', jobNo: '24438', jobName: 'Leppington', zone: 'V1', workOrderId: 'W-14608', profile: 'C250 x 1.9', length: 618, comment: 'Cut on site', n: 3, of: 21 };
+  const piece = { mark: 'R10^05', jobNo: '24438', jobName: 'Leppington', zone: 'V1', workOrderId: 'W-14608', profile: 'C250 x 1.9', length: 618, comment: 'For capping', n: 3, of: 21 };
   const z = api.pieceLabelZpl(piece, cfg);
   check(z.startsWith('^XA') && z.endsWith('^XZ'), 'piece ZPL wrapped in ^XA..^XZ');
   check(z.includes('^PW815') && z.includes('^LL384'), 'piece ZPL sets label size');
   check(z.includes('^FDR10 05^FS'), 'ZPL control character ^ stripped from text');
   check(z.includes('^FD3/21^FS'), 'piece ZPL shows n/of');
-  check(z.includes('^FDCUT ON SITE^FS'), 'piece ZPL shows the comment');
+  check(z.includes('^FDFOR CAPPING^FS'), 'piece ZPL shows the comment');
+  const zc = api.pieceLabelZpl({ ...piece, comment: 'Cut on site' }, cfg);
+  check(!/CUT ON SITE/.test(zc), 'piece ZPL leaves Cut on site off');
   check(z.includes('^FR^FD24438 - LEPPINGTON - V1^FS'), 'piece ZPL top line: job number - job name - zone, white on the bar');
   check(z.includes('^FR^FD3/21^FS'), 'piece count is on the bar too');
   check(/\^GFA,\d+,\d+,\d+,[0-9A-F]+\^FS/.test(z), 'piece label carries the logo bitmap');
