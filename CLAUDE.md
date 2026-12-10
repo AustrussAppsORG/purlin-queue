@@ -18,9 +18,9 @@ Users are production staff, not developers. Explain changes in plain steps and
 ask before big decisions. Never use em dashes in anything you write for the
 user; use commas or hyphens.
 
-The old files (`purlin-queue (5).html`, `purlin-operator.html`,
-`purlin-jobs-database.html`) are the previous localStorage-only version. They
-are kept until the bay is happy with the new app; don't edit them.
+The old localStorage-only version (`purlin-queue (5).html`,
+`purlin-operator.html`, `purlin-jobs-database.html`) was deleted in Dec 2026
+once the bay was happy with the new app. It's still in the git history.
 
 ## Sibling apps
 
