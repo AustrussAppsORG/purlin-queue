@@ -2505,6 +2505,26 @@ var qrcode = function() {
   .time-inputs input{width:64px;min-height:46px;padding:0 10px;border:2px solid var(--line);border-radius:10px;font:inherit;font-size:17px;font-weight:800;text-align:right;}
   .time-inputs span{font-size:13px;color:var(--muted);font-weight:700;margin-right:6px;}
   .linkbtn{border:none;background:none;padding:0;color:var(--orange-dark);font:inherit;font-weight:800;text-decoration:underline;}
+  .counter{display:flex;align-items:center;gap:4px;flex-shrink:0;}
+  .cnt-btn{width:50px;height:46px;border-radius:11px;border:2px solid #CFC9C1;background:#fff;font-size:26px;font-weight:800;line-height:1;color:var(--text);padding:0;}
+  .cnt-btn.plus{background:var(--charcoal);border-color:var(--charcoal);color:#fff;width:58px;}
+  .cnt-btn:disabled{opacity:.3;}
+  .paint-all.soft{background:#fff;border:2px solid;}
+  .cnt-btn.plus.no-colour{background:#fff;border:2px dashed #B8B1A8;color:#B8B1A8;}
+  #paintBar.nudge{animation:nudge .5s ease 2;}
+  @keyframes nudge{0%,100%{background:var(--card);}50%{background:#FFE2CC;}}
+  .cnt{min-width:58px;text-align:center;font-size:13px;font-weight:700;color:var(--muted);white-space:nowrap;}
+  .cnt b{font-size:22px;font-weight:900;color:var(--text);}
+  .cnt.full b{color:var(--good);}
+  .item-row.upto{box-shadow:inset 6px 0 0 var(--orange);}
+  .item-row.upto.has-note{box-shadow:inset 6px 0 0 var(--orange), inset -6px 0 0 #F2C200;}
+  .upto-tag{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:6px;background:var(--orange);color:#fff;font-size:12px;font-weight:900;letter-spacing:.03em;vertical-align:middle;}
+  .item-row .lbld{font-size:12.5px;font-weight:700;color:var(--muted);}
+  .print-btn.idle{background:#E9E5DF;color:#A39C93;}
+  #owedSummary{font-size:13px;font-weight:900;color:#fff;background:var(--orange);padding:3px 10px;border-radius:7px;white-space:nowrap;}
+  .num-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:8px;max-height:46vh;overflow:auto;}
+  .num-grid button{min-height:50px;border-radius:11px;border:2px solid #CFC9C1;background:#fff;font-size:18px;font-weight:800;}
+  .num-grid button.on{background:var(--orange);border-color:var(--orange);color:#fff;}
   .note-btn{position:relative;flex-shrink:0;width:46px;height:46px;border-radius:11px;border:2px dashed #CFC9C1;background:transparent;font-size:19px;line-height:1;opacity:.55;padding:0;}
   .note-btn .plus{position:absolute;right:3px;bottom:1px;font-size:13px;font-weight:900;color:var(--muted);}
   .note-btn.has{opacity:1;border:2px solid #E0B400;background:#FFE680;}
@@ -2541,7 +2561,6 @@ var qrcode = function() {
   .paint-bar .hint{font-size:13px;color:var(--muted);font-weight:600;white-space:nowrap;flex-shrink:0;}
   .paint-bar .grow{flex:1;}
   .paint-bar .clear{flex-shrink:0;min-height:42px;padding:0 14px;border:2px solid var(--line);border-radius:11px;background:#fff;font-size:13px;font-weight:800;color:var(--text);}
-  body.paint-mode #itemList .item-row{cursor:crosshair;}
   #pdfViewer{position:fixed;inset:0;z-index:250;background:#4A4744;display:none;flex-direction:column;}
   #pdfViewer.show{display:flex;}
   .pv-bar{display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--charcoal);color:#fff;flex-shrink:0;}
@@ -2560,8 +2579,7 @@ var qrcode = function() {
   .shaded.strip-only{background-size:6px 100% !important;}
   .cnote{display:inline-flex;flex-wrap:wrap;gap:4px 10px;margin-top:3px;padding:2px 8px;border-radius:6px;background:rgba(255,255,255,.75);font-size:13px;font-weight:800;color:var(--text);}
   .cnote .cdot{width:10px;height:10px;margin-right:5px;}
-  .paint-one{flex-shrink:0;width:60px;min-height:46px;border-radius:12px;border:3px solid;background:#fff;font-size:18px;font-weight:800;}
-  .paint-all{flex-shrink:0;min-width:92px;min-height:46px;padding:0 12px;border:none;border-radius:12px;color:#fff;font-size:15px;font-weight:800;line-height:1.1;}
+  .paint-all{flex-shrink:0;min-width:104px;min-height:46px;padding:0 12px;border:none;border-radius:12px;color:#fff;font-size:15px;font-weight:800;line-height:1.1;}
   .paint-all.undo{background:#fff !important;color:var(--text);border:2px solid var(--line);}
   .cdot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:7px;vertical-align:middle;}
   .group-header{
@@ -2577,12 +2595,6 @@ var qrcode = function() {
   }
   .item-row.done{background:#F3F9F3;}
   .item-row.part{background:#FFF8F2;}
-  .check{
-    width:40px;height:40px;border-radius:10px;border:2px solid var(--line);flex-shrink:0;
-    display:flex;align-items:center;justify-content:center;font-size:24px;color:#fff;background:#fff;
-  }
-  .item-row.done .check{background:var(--good);border-color:var(--good);}
-  .item-row.part .check{border-color:var(--orange);color:var(--orange);font-size:13px;font-weight:800;}
   .item-row .info{flex:1;min-width:0;}
   .item-row .mark{font-size:20px;font-weight:800;letter-spacing:.01em;display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap;}
   .item-row.done .mark .m{color:var(--muted);text-decoration:line-through;}
@@ -2592,8 +2604,6 @@ var qrcode = function() {
   .item-row .line2 .note,.item-row .line2 .cnote{margin-top:0;}
   .item-row .specs b{color:var(--text);}
   .item-row .note{display:inline-block;margin-top:3px;padding:2px 8px;border-radius:6px;background:#FFF1E8;color:var(--orange-dark);font-size:12.5px;font-weight:800;}
-  .item-row .doneof{font-size:13px;font-weight:800;color:var(--muted);text-align:right;min-width:52px;}
-  .item-row.done .doneof{color:var(--good);}
   .print-btn{
     flex-shrink:0;min-width:104px;min-height:46px;padding:0 12px;border:none;border-radius:11px;
     background:var(--orange);color:#fff;font-size:15px;font-weight:800;line-height:1.1;
@@ -2772,6 +2782,7 @@ var qrcode = function() {
           <div class="count"><span class="n" id="doneCount">0</span> / <span id="totalCount">0</span> pcs</div>
           <div class="progress"><div id="progressFill"></div></div>
           <div class="sub" id="metresSummary"></div>
+          <div class="owed" id="owedSummary" style="display:none;"></div>
         </div>
         <div id="jobNoteLine" style="display:none;"></div>
         <div class="filter-row">
@@ -2909,7 +2920,7 @@ var qrcode = function() {
    CONFIG
    ========================================================================= */
 // Shown in Settings, to check which version a tablet has loaded.
-const APP_VERSION = '2026-12-10b';
+const APP_VERSION = '2026-12-10c';
 
 const CONFIG = {
   // "Purlin - Work Orders" report: every Purlins work order on the Work Order
@@ -3249,6 +3260,21 @@ function piecesAddAll(map, done, qty, key){
   if(add > 0 && (done < qty || splitUsed(colourSplit(m, done)) < done)){ m[key] = (m[key] || 0) + add; return { colours: m, done: qty }; }
   return { colours: { [key]: qty }, done: qty };
 }
+// -1: one fewer made. With a colour picked it comes off that colour if it has
+// any, else a plain one goes, else one from the colour with the most.
+function piecesRemoveOne(map, done, key){
+  const m = cappedMap(map, done);
+  if(done <= 0) return { colours: m, done: 0 };
+  const plain = done - splitUsed(colourSplit(m, done));
+  let take = key && m[key] > 0 ? key : null;
+  if(!take && plain <= 0) take = Object.keys(m).sort((a, b) => m[b] - m[a])[0] || null;
+  if(take){ m[take]--; if(!m[take]) delete m[take]; }
+  return { colours: m, done: done - 1 };
+}
+// Labels still to print on a line: pieces made that have no label yet. Made
+// and labelled are kept apart (the bay asked, Dec 2026): +1 as each purlin
+// comes off, then Print prints the ones owed, one or a few at a time.
+function labelsOwed(done, labelled){ return Math.max(0, (done || 0) - (labelled || 0)); }
 // Made up to n (printing labels from..to), the new ones in this colour, or
 // plain with no colour.
 function piecesDoneTo(map, done, n, key){
@@ -3309,25 +3335,35 @@ function sessionsMinutes(sessions){
 }
 
 function replayEvents(events){
-  const state = { done: {}, colour: {}, packs: [], sessions: [], openSession: null, prints: 0, notes: {}, jobNote: '', times: timesFrom({}) };
+  // labelled: the highest piece label printed per line (reprints don't
+  // move it). lastKey: the line whose made count changed last, so the app
+  // can show where the operator is up to, on any tablet, days later.
+  const state = { done: {}, colour: {}, labelled: {}, lastKey: null, lastColour: null, packs: [], sessions: [], openSession: null, prints: 0, notes: {}, jobNote: '', times: timesFrom({}) };
   const sorted = events.slice().sort((a, b) => (a.id || 0) - (b.id || 0) ||
     String(a.created_at || '').localeCompare(String(b.created_at || '')));
   const packsByNo = {};
   sorted.forEach(e => {
     const d = e.data || {};
-    if(e.event === 'set_done' && e.item_key) state.done[e.item_key] = Math.max(0, parseInt(d.done, 10) || 0);
+    if(e.event === 'set_done' && e.item_key){ state.done[e.item_key] = Math.max(0, parseInt(d.done, 10) || 0); state.lastKey = e.item_key; }
     else if(e.event === 'set_colour' && e.item_key){
       let m = null;
       if(d.colours && typeof d.colours === 'object'){
         m = {};
         Object.keys(d.colours).forEach(k => { const v = parseInt(d.colours[k], 10); if(paintColour(k) && v > 0) m[k] = v; });
       } else if(paintColour(d.colour)) m = { [d.colour]: null };
+      const before = state.colour[e.item_key] || {};
+      const grew = Object.keys(m || {}).filter(k => (m[k] || Infinity) > (before[k] || 0));
+      if(grew.length === 1) state.lastColour = grew[0];
       if(m && Object.keys(m).length) state.colour[e.item_key] = m; else delete state.colour[e.item_key];
     }
     else if(e.event === 'pack_create' && d.number) packsByNo[d.number] = { number: d.number, contents: d.contents || [], createdAt: e.created_at };
     else if(e.event === 'pack_delete' && d.number) delete packsByNo[d.number];
     else if(e.event === 'session_end') state.sessions.push(Object.assign({ savedAt: e.created_at }, d));
-    else if(e.event === 'print') state.prints += parseInt(d.labels, 10) || 0;
+    else if(e.event === 'print'){
+      state.prints += parseInt(d.labels, 10) || 0;
+      const to = parseInt(d.to, 10);
+      if(e.item_key && d.kind === 'piece' && to > 0) state.labelled[e.item_key] = Math.max(state.labelled[e.item_key] || 0, to);
+    }
     else if(e.event === 'set_note'){
       const text = String(d.text || '').trim();
       if(e.item_key){ if(text) state.notes[e.item_key] = text; else delete state.notes[e.item_key]; }
@@ -4466,7 +4502,9 @@ async function loadYardList(att){
     AppState.state = replayEvents(events.concat(pendingEventsFor(job.workOrderId)));
     setJobTabsEnabled(true);
     updateSessionBar();
+    setPaint(paintColour(AppState.state.lastColour) ? AppState.state.lastColour : null);
     goTab('items');
+    scrollToUpTo();
     getRowPermalink(job.sheetId, job.rowId).then(p => { if(AppState.job === job) job.permalink = p; });
   }catch(e){
     showJobError(e);
@@ -4515,6 +4553,10 @@ function renderItems(){
   document.getElementById('totalCount').textContent = t.qty;
   document.getElementById('progressFill').style.width = (t.qty ? 100 * t.done / t.qty : 0) + '%';
   document.getElementById('metresSummary').textContent = Math.round(t.mDone) + ' / ' + Math.round(t.m) + ' m';
+  const owedAll = items.reduce((s, it) => s + owedOf(it), 0);
+  const ow = document.getElementById('owedSummary');
+  ow.style.display = owedAll ? '' : 'none';
+  ow.textContent = owedAll + ' label' + (owedAll === 1 ? '' : 's') + ' to print';
 
   // Profile chips: what the roll former is set up for. Counts are pieces
   // done / total for that profile.
@@ -4558,66 +4600,89 @@ function renderItems(){
     });
   }
   renderPacks();
-  const left = shown.reduce((s, it) => s + (it.qty - doneOf(it)), 0);
+  const owed = shown.reduce((s, it) => s + owedOf(it), 0);
   const btn = document.getElementById('btnPrintShown');
-  const pc = paintColour(AppState.paint);
-  btn.textContent = left ? 'Print all shown (' + left + ' label' + (left === 1 ? '' : 's') + ') & mark done' + (pc ? ' in ' + pc.key : '') : 'Nothing left to print here';
-  btn.disabled = !left;
+  btn.textContent = owed ? '\u{1F5A8} Print ' + owed + ' label' + (owed === 1 ? '' : 's') + ' still to print' : 'No labels waiting to print';
+  btn.disabled = !owed;
 }
 
+// Where the operator is up to: scroll that row into view when the job opens.
+function scrollToUpTo(){
+  const row = document.querySelector('#itemList .item-row.upto');
+  if(row && row.scrollIntoView) setTimeout(() => { try{ row.scrollIntoView({ block: 'center' }); }catch(e){} }, 0);
+}
+function labelledOf(it){ return (AppState.state && AppState.state.labelled[it.key]) || 0; }
+function owedOf(it){ return labelsOwed(doneOf(it), labelledOf(it)); }
+// One purlin line: − made + on the left (one tap per purlin off the line),
+// Print on the right for the labels owed so far. Tapping the middle does
+// nothing (the bay asked, Dec 2026), so a stray tap changes nothing.
 function itemRow(it){
   const d = doneOf(it);
   const full = d >= it.qty;
+  const owed = owedOf(it), labelled = labelledOf(it);
+  const upTo = AppState.state && AppState.state.lastKey === it.key;
   const row = document.createElement('div');
-  row.className = 'item-row' + (full ? ' done' : d ? ' part' : '') + (noteOf(it) ? ' has-note' : '');
+  row.className = 'item-row' + (full ? ' done' : d ? ' part' : '') + (noteOf(it) ? ' has-note' : '') + (upTo ? ' upto' : '');
+  row.dataset.key = it.key;
   shadeRow(row, it);
-  // Paint mode: +1 on the left, Add all on the right (eraser: Clear).
   const pc = paintColour(AppState.paint);
   const erase = AppState.paint === 'erase';
-  const left = pc ? '<button class="paint-one" data-p="one" style="border-color:' + pc.accent + ';color:' + pc.accent + ';">+1</button>'
-    : erase ? '<div class="check" style="visibility:hidden;"></div>'
-    : '<div class="check">' + (full ? '&#10003;' : d ? d : '') + '</div>';
-  // With a colour picked: Print makes the rest in that colour; once they're
-  // all made, Add all moves them into it (Undo takes it off again).
-  const isAll = pc && colourQty(it, pc.key) === it.qty;
-  const right = pc ? (full
-      ? '<button class="paint-all' + (isAll ? ' undo' : '') + '" data-p="all" style="background:' + pc.accent + ';">' + (isAll ? 'Undo' : 'Add all') + '</button>'
-      : '<button class="paint-all" data-p="print" style="background:' + pc.accent + ';">&#128424; Print ' + (it.qty - d) + '</button>')
-    : erase ? '<button class="paint-all undo" data-p="clear"' + (coloursOf(it).length ? '' : ' disabled') + '>Clear</button>'
-    : '<button class="print-btn' + (full ? ' again' : '') + '">' + (full ? 'Reprint' : '&#128424; Print ' + (it.qty - d)) + '</button>';
+  // With a colour picked, + makes the piece in that colour, and still works
+  // once all are made (it moves one into the colour, to split a line).
+  const plusOff = erase;
+  const left = '<div class="counter">' +
+      '<button class="cnt-btn" data-c="-"' + (d ? '' : ' disabled') + ' aria-label="One fewer made">&minus;</button>' +
+      '<div class="cnt' + (full ? ' full' : '') + '"><b>' + d + '</b><span>/' + it.qty + '</span></div>' +
+      '<button class="cnt-btn plus' + (pc ? '' : ' no-colour') + '" data-c="+"' + (plusOff ? ' disabled' : '') + (pc ? ' style="background:' + pc.accent + ';border-color:' + pc.accent + ';"' : '') + ' aria-label="One more made">+</button>' +
+    '</div>';
+  // Right: Print the labels owed; else Add all (the rest in the colour); a
+  // finished line offers Reprint (any line can reprint from its 📝 sheet).
+  const right = erase ? '<button class="paint-all undo" data-p="clear"' + (coloursOf(it).length ? '' : ' disabled') + '>Clear</button>'
+    : owed ? '<button class="print-btn" data-a="print">&#128424; Print ' + owed + '</button>'
+    : pc && !full ? '<button class="paint-all soft" data-p="all" style="color:' + pc.accent + ';border-color:' + pc.accent + ';">Add all</button>'
+    : labelled ? '<button class="print-btn again" data-a="reprint">Reprint</button>'
+    : '<button class="print-btn idle" disabled>&#128424; Print</button>';
   row.innerHTML =
     left +
     '<div class="info">' +
       '<div class="mark"><span class="m">' + escapeHtml(it.mark) + '</span><span class="qty">&times;' + it.qty + '</span>' +
       '<span class="specs"><b>' + Math.round(it.length) + ' mm</b> &middot; ' + escapeHtml(profileLabel(it)) +
-        (it.finish ? ' &middot; ' + escapeHtml(it.finish) : '') + (it.material && !/austruss_(purlin|siderail)/i.test(it.material) ? ' &middot; ' + escapeHtml(it.material) : '') + '</span></div>' +
-      (it.comment || noteOf(it) || coloursOf(it).length ? '<div class="line2">' +
+        (it.material && !/austruss_(purlin|siderail)/i.test(it.material) ? ' &middot; ' + escapeHtml(it.material) : '') + '</span>' +
+        (upTo ? '<span class="upto-tag">Up to here</span>' : '') + '</div>' +
+      (it.comment || noteOf(it) || coloursOf(it).length || labelled ? '<div class="line2">' +
         (it.comment ? '<span class="note">' + escapeHtml(it.comment) + '</span>' : '') +
         (noteOf(it) ? '<span class="unote" title="' + escapeHtml(noteOf(it)) + '">&#128221; ' + escapeHtml(shortNote(noteOf(it))) + '</span>' : '') +
-        colourNote(it) + '</div>' : '') +
+        colourNote(it) +
+        (labelled ? '<span class="lbld">' + (labelled === 1 ? 'Label 1' : 'Labels 1-' + labelled) + ' printed</span>' : '') + '</div>' : '') +
     '</div>' +
     '<button class="note-btn' + (noteOf(it) ? ' has' : '') + '" title="' + (noteOf(it) ? 'Note: ' + escapeHtml(noteOf(it)) : 'Add a note') + '">&#128221;' +
       (noteOf(it) ? '<span class="dot"></span>' : '<span class="plus">+</span>') + '</button>' +
-    '<div class="doneof">' + d + '/' + it.qty + '</div>' +
     right;
-  // The note button works the same in every mode.
-  row.querySelector('.note-btn').onclick = e => { e.stopPropagation(); openNoteSheet(it); };
-  if(AppState.paint){
-    row.querySelectorAll('[data-p]').forEach(b => b.onclick = e => {
-      e.stopPropagation();
-      if(b.dataset.p === 'print') printItem(it, d + 1, it.qty, true, pc.key);
-      else paintItem(it, b.dataset.p);
-    });
-    row.onclick = () => paintItem(it, erase ? 'clear' : 'all');
-    return row;
-  }
-  row.querySelector('.check').onclick = e => { e.stopPropagation(); toggleDone(it); };
-  row.querySelector('.print-btn').onclick = e => {
-    e.stopPropagation();
-    if(full) openItemSheet(it); else printItem(it, d + 1, it.qty, true);
-  };
-  row.onclick = () => openItemSheet(it);
+  const tap = (sel, f) => { const b = row.querySelector(sel); if(b) b.onclick = e => { e.stopPropagation(); f(); }; };
+  tap('.note-btn', () => openNoteSheet(it));
+  tap('[data-c="+"]', () => bump(it, +1));
+  tap('[data-c="-"]', () => bump(it, -1));
+  tap('[data-a=print]', () => printOwed(it));
+  tap('[data-a=reprint]', () => openReprintSheet(it));
+  tap('[data-p=all]', () => paintItem(it, 'all'));
+  tap('[data-p=clear]', () => paintItem(it, 'clear'));
   return row;
+}
+// + / − on a row. Every piece made is in a colour (the bay asked, Dec 2026:
+// nothing gets ticked off without one), so + asks for a colour first.
+function bump(it, by){
+  const m = AppState.state.colour[it.key], d = doneOf(it);
+  const pc = paintColour(AppState.paint) ? AppState.paint : null;
+  if(by > 0){
+    if(!pc) return askForColour();
+    setPieces(it, piecesAddOne(m, d, it.qty, pc));
+  } else if(d > 0) setPieces(it, piecesRemoveOne(m, d, pc));
+  renderItems();
+}
+function askForColour(){
+  toast('Pick a colour first, then + for each purlin', 'err');
+  const bar = document.getElementById('paintBar');
+  bar.classList.remove('nudge'); void bar.offsetWidth; bar.classList.add('nudge');
 }
 
 document.querySelectorAll('#statusChips button').forEach(b => b.addEventListener('click', () => { AppState.statusFilter = b.dataset.status; renderItems(); }));
@@ -4675,14 +4740,14 @@ function renderPaintBar(){
   el.innerHTML = '<span class="lbl">Colour</span>' +
     PAINT_COLOURS.map(c => '<button class="swatch' + (p === c.key ? ' active' : '') + '" data-c="' + c.key + '" title="' + c.key + '" style="background:' + c.accent + ';"></button>').join('') +
     '<button class="swatch eraser' + (p === 'erase' ? ' active' : '') + '" data-c="erase" title="Eraser">&#10005;</button>' +
-    '<span class="hint">' + (p ? (p === 'erase' ? 'Tap rows to take the colour off' : '+1, Print or tap a row') : 'Pick the colour you are making') + '</span>' +
+    '<span class="hint">' + (p ? (p === 'erase' ? 'Clear takes the colour off a line' : '+ for each purlin, then Print') : 'Pick the colour you are making') + '</span>' +
     '<span class="grow"></span>' +
-    (p ? '<button class="clear" data-c="done">Done</button>' : '') +
     (any ? '<button class="clear" data-c="clear">Clear all</button>' : '');
   el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => {
     const c = b.dataset.c;
     if(c === 'clear') return clearAllColours();
-    setPaint(c === 'done' || AppState.paint === c ? null : c);
+    // A colour stays picked until another one is (no tapping it off again).
+    setPaint(c);
     renderItems(); // rows swap Print for +1 / Add all
   });
 }
@@ -4690,13 +4755,14 @@ function clearAllColours(){
   const coloured = AppState.yard.items.filter(it => colourOf(it));
   if(!coloured.length) return;
   confirmSheet('Clear all colours?', 'Takes the colour off all ' + coloured.length + ' coloured line' + (coloured.length === 1 ? '' : 's') + ' in this job, on every tablet. The pieces stay done.',
-    'Clear all', () => { coloured.forEach(it => setColours(it, {})); setPaint(null); renderItems(); toast('Colours cleared', 'ok'); }, true);
+    'Clear all', () => { coloured.forEach(it => setColours(it, {})); renderItems(); toast('Colours cleared', 'ok'); }, true);
 }
 
 function setDone(it, n){
   n = Math.max(0, Math.min(it.qty, n));
   if(n === doneOf(it)) return;
   AppState.state.done[it.key] = n;
+  AppState.state.lastKey = it.key;
   recordEvent('set_done', it.key, { done: n, mark: it.mark, qty: it.qty });
   // Fewer made than coloured: the colours shrink to fit.
   if(AppState.state.colour[it.key]) setColours(it, AppState.state.colour[it.key]);
@@ -4717,7 +4783,10 @@ function openNoteSheet(it){
     '<textarea class="note-input" id="qNote" rows="4" maxlength="500" placeholder="e.g. 2 came off bent, recut tomorrow">' + escapeHtml(had) + '</textarea>' +
     '<div class="btn-row" style="margin-top:12px;">' +
       (had ? '<button class="btn outline" data-a="clear">Delete note</button>' : '<button class="btn outline" data-a="close">Cancel</button>') +
-      '<button class="btn secondary" data-a="save">Save note</button></div>');
+      '<button class="btn secondary" data-a="save">Save note</button></div>' +
+    '<div class="btn-row" style="margin-top:10px;">' +
+      (labelledOf(it) ? '<button class="btn outline" data-a="reprint">&#128424; Reprint labels</button>' : '') +
+      (it.page ? '<button class="btn outline" data-a="pdf">&#128196; Show in yard list</button>' : '') + '</div>');
   const ta = sheet.querySelector('#qNote');
   setTimeout(() => { try{ ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }catch(e){} }, 50);
   const done = text => { setItemNote(it, text); closeSheet(); renderItems(); };
@@ -4726,6 +4795,10 @@ function openNoteSheet(it){
   const clear = sheet.querySelector('[data-a=clear]');
   if(clear) clear.onclick = () => { done(''); toast('Note deleted', 'ok'); };
   sheet.querySelector('[data-a=save]').onclick = () => { done(ta.value); if(ta.value.trim()) toast('Note saved on ' + it.mark, 'ok'); };
+  const pdf = sheet.querySelector('[data-a=pdf]');
+  if(pdf) pdf.onclick = () => { setItemNote(it, ta.value); closeSheet(); renderItems(); openPdfViewer(it); };
+  const re = sheet.querySelector('[data-a=reprint]');
+  if(re) re.onclick = () => { setItemNote(it, ta.value); closeSheet(); renderItems(); openReprintSheet(it); };
 }
 function setJobNote(text){
   text = String(text || '').trim();
@@ -4789,10 +4862,6 @@ function openJobNotesSheet(){
 }
 document.getElementById('btnJobNotes').addEventListener('click', () => { if(AppState.state) openJobNotesSheet(); });
 document.getElementById('jobNoteLine').addEventListener('click', () => { if(AppState.state) openJobNotesSheet(); });
-function toggleDone(it){
-  setDone(it, doneOf(it) >= it.qty ? 0 : it.qty);
-  renderItems();
-}
 
 // Job number and zone for labels: from the yard list, or failing that from
 // the report's "Project & Zone Number" ("25411 - The Ponds - F1").
@@ -4822,106 +4891,66 @@ function pieceParams(it, n){
     profile: profileLabel(it), length: it.length, comment: it.comment, n, of: it.qty };
 }
 
-// Prints labels from..to (1-based piece numbers) for one line. markDone: the
-// line is marked done up to `to` once the labels are sent.
-async function printItem(it, from, to, markDone, colour){
+// Prints piece labels (1-based numbers) for one line. Printing doesn't change
+// how many are made; it moves "labelled" up to the highest number printed.
+async function printItem(it, nums){
+  nums = nums.filter(n => n >= 1 && n <= it.qty);
+  if(!nums.length) return false;
   const cfg = Store.getLabelCfg();
-  const nums = [];
-  for(let n = from; n <= to; n++) nums.push(n);
-  if(!nums.length) return;
   const zpl = nums.map(n => pieceLabelZpl(pieceParams(it, n), cfg)).join('\n');
   const ok = await printLabels(zpl, () => nums.map(n => pieceLabelHtml(pieceParams(it, n))).join(''));
-  if(!ok) return;
-  recordEvent('print', it.key, { kind: 'piece', labels: nums.length, from, to });
-  if(markDone && to > doneOf(it)) setPieces(it, piecesDoneTo(AppState.state.colour[it.key], doneOf(it), to, paintColour(colour) ? colour : null));
+  if(!ok) return false;
+  logPrint(it, nums);
   renderItems();
   toast('Printed ' + nums.length + ' label' + (nums.length === 1 ? '' : 's') + ' for ' + it.mark, 'ok');
+  return true;
+}
+function logPrint(it, nums){
+  const from = Math.min(...nums), to = Math.max(...nums);
+  recordEvent('print', it.key, { kind: 'piece', labels: nums.length, from, to });
+  AppState.state.labelled[it.key] = Math.max(labelledOf(it), to);
+}
+function rangeNums(from, to){ const a = []; for(let n = from; n <= to; n++) a.push(n); return a; }
+// The labels owed on a line: the pieces made since the last label.
+function printOwed(it){ return printItem(it, rangeNums(labelledOf(it) + 1, doneOf(it))); }
+// Reprint: tap the label numbers wanted, then Print.
+function openReprintSheet(it){
+  const picked = new Set();
+  const top = Math.max(labelledOf(it), doneOf(it));
+  const sheet = openSheet('<h2>Reprint labels for ' + escapeHtml(it.mark) + ' &times;' + it.qty + '</h2>' +
+    '<p class="sub" style="margin-bottom:10px;">Tap the labels to print again.</p>' +
+    '<div class="num-grid">' + rangeNums(1, top).map(n => '<button data-n="' + n + '">' + n + '</button>').join('') + '</div>' +
+    '<div class="btn-row" style="margin-top:14px;"><button class="btn outline" data-a="close">Cancel</button><button class="btn" data-a="go" disabled>Pick labels</button></div>');
+  const go = sheet.querySelector('[data-a=go]');
+  sheet.querySelectorAll('[data-n]').forEach(b => b.onclick = () => {
+    const n = +b.dataset.n;
+    if(picked.has(n)) picked.delete(n); else picked.add(n);
+    b.classList.toggle('on', picked.has(n));
+    go.disabled = !picked.size;
+    go.textContent = picked.size ? '\u{1F5A8} Print ' + picked.size + ' label' + (picked.size === 1 ? '' : 's') : 'Pick labels';
+  });
+  sheet.querySelector('[data-a=close]').onclick = closeSheet;
+  go.onclick = () => { closeSheet(); printItem(it, [...picked].sort((a, b) => a - b)); };
 }
 
+// Footer: every label owed on the lines shown, in one go.
 document.getElementById('btnPrintShown').addEventListener('click', () => {
-  const shown = filteredItems().filter(it => doneOf(it) < it.qty);
-  const labels = shown.reduce((s, it) => s + it.qty - doneOf(it), 0);
+  const shown = filteredItems().filter(it => owedOf(it));
+  const labels = shown.reduce((s, it) => s + owedOf(it), 0);
   if(!labels) return;
-  confirmSheet('Print ' + labels + ' labels?', 'Prints every remaining label for the ' + shown.length + ' line' + (shown.length === 1 ? '' : 's') +
-    ' shown and marks them done.', 'Print ' + labels, async () => {
+  confirmSheet('Print ' + labels + ' label' + (labels === 1 ? '' : 's') + '?', 'Prints the labels for every piece made but not labelled yet, on the ' +
+    shown.length + ' line' + (shown.length === 1 ? '' : 's') + ' shown.', 'Print ' + labels, async () => {
       const cfg = Store.getLabelCfg();
-      const zpl = [], html = [];
-      shown.forEach(it => { for(let n = doneOf(it) + 1; n <= it.qty; n++){ zpl.push(pieceLabelZpl(pieceParams(it, n), cfg)); html.push(() => pieceLabelHtml(pieceParams(it, n))); } });
-      const ok = await printLabels(zpl.join('\n'), () => html.map(f => f()).join(''));
+      const runs = shown.map(it => ({ it, nums: rangeNums(labelledOf(it) + 1, doneOf(it)) }));
+      const zpl = runs.flatMap(x => x.nums.map(n => pieceLabelZpl(pieceParams(x.it, n), cfg)));
+      const ok = await printLabels(zpl.join('\n'), () => runs.flatMap(x => x.nums.map(n => pieceLabelHtml(pieceParams(x.it, n)))).join(''));
       if(!ok) return;
-      const col = paintColour(AppState.paint) ? AppState.paint : null;
-      shown.forEach(it => {
-        recordEvent('print', it.key, { kind: 'piece', labels: it.qty - doneOf(it), from: doneOf(it) + 1, to: it.qty });
-        setPieces(it, piecesDoneTo(AppState.state.colour[it.key], doneOf(it), it.qty, col));
-      });
+      runs.forEach(x => logPrint(x.it, x.nums));
       renderItems();
       toast('Printed ' + labels + ' labels', 'ok');
     });
 });
 
-// Tap a line: change how many are done, or reprint any labels.
-function openItemSheet(it){
-  let done = doneOf(it);
-  let from = done >= it.qty ? 1 : done + 1, to = it.qty;
-  const sheet = openSheet(
-    '<h2>' + escapeHtml(it.mark) + ' &times;' + it.qty + '</h2>' +
-    '<p class="sub" style="margin-bottom:6px;">' + Math.round(it.length) + ' mm &middot; ' + escapeHtml(profileLabel(it)) +
-      (it.comment ? ' &middot; <b style="color:var(--orange-dark);">' + escapeHtml(it.comment) + '</b>' : '') + '</p>' +
-    '<div class="sheet-section"><div class="lbl">Note on ' + escapeHtml(it.mark) + '</div>' +
-      '<textarea class="note-input" id="sNote" rows="2" maxlength="500" placeholder="e.g. 2 short, recut tomorrow">' + escapeHtml(noteOf(it)) + '</textarea></div>' +
-    '<div class="sheet-section"><div class="lbl">Pieces done</div><div class="sheet-line">' +
-      '<div class="stepper"><button data-a="d-">&minus;</button><span class="v" id="sDone"></span><button data-a="d+">+</button></div>' +
-      '<div class="grow"></div><button class="btn outline" style="width:auto;" data-a="d0">None</button>' +
-      '<button class="btn good" style="width:auto;" data-a="dall">All ' + it.qty + '</button></div></div>' +
-    '<div class="sheet-section"><div class="lbl">Print labels</div><div class="sheet-line">' +
-      '<span>From</span><div class="stepper"><button data-a="f-">&minus;</button><span class="v" id="sFrom"></span><button data-a="f+">+</button></div>' +
-      '<span>to</span><div class="stepper"><button data-a="t-">&minus;</button><span class="v" id="sTo"></span><button data-a="t+">+</button></div>' +
-    '</div><button class="btn" style="margin-top:12px;" data-a="print"></button></div>' +
-    '<div class="sheet-section"><div class="lbl">Colour of the pieces done</div><div class="sheet-line" id="sColours" style="flex-wrap:wrap;">' +
-      PAINT_COLOURS.map(c => '<button class="swatch" data-col="' + c.key + '" title="' + c.key + '" style="background:' + c.accent + ';"></button>').join('') +
-      '<button class="swatch eraser" data-col="" title="No colour">&#10005;</button></div><div id="sColNote"></div></div>' +
-    '<button class="btn outline" style="margin-top:6px;" data-a="pdf">&#128196; Show in yard list (page ' + it.page + ')</button>' +
-    '<div class="btn-row" style="margin-top:10px;"><button class="btn outline" data-a="close">Close</button><button class="btn secondary" data-a="save">Save done</button></div>');
-  const paint = () => {
-    const split = coloursOf(it);
-    const cur = !split.length ? '' : split.length === 1 && split[0].n === doneOf(it) ? split[0].key : null;
-    sheet.querySelectorAll('[data-col]').forEach(b => b.classList.toggle('active', b.dataset.col === cur));
-    sheet.querySelector('#sColNote').innerHTML = colourNote(it);
-    sheet.querySelector('#sDone').textContent = done;
-    sheet.querySelector('#sFrom').textContent = from;
-    sheet.querySelector('#sTo').textContent = to;
-    const n = to - from + 1;
-    sheet.querySelector('[data-a=print]').textContent = '\u{1F5A8} Print ' + n + ' label' + (n === 1 ? '' : 's');
-  };
-  const on = (a, f) => sheet.querySelector('[data-a="' + a + '"]').onclick = () => { f(); paint(); };
-  on('d-', () => { done = Math.max(0, done - 1); });
-  on('d+', () => { done = Math.min(it.qty, done + 1); });
-  on('d0', () => { done = 0; });
-  on('dall', () => { done = it.qty; });
-  on('f-', () => { from = Math.max(1, from - 1); });
-  on('f+', () => { from = Math.min(to, from + 1); });
-  on('t-', () => { to = Math.max(from, to - 1); });
-  on('t+', () => { to = Math.min(it.qty, to + 1); });
-  sheet.querySelectorAll('[data-col]').forEach(b => b.onclick = () => {
-    setDone(it, done);
-    if(b.dataset.col && !done) toast('Mark some pieces done first: the colour is the pieces made', 'err');
-    setColours(it, b.dataset.col ? { [b.dataset.col]: it.qty } : {});
-    paint(); renderItems();
-  });
-  // The note is kept whichever way the sheet is left (Close too): typed text
-  // shouldn't vanish.
-  const keepNote = () => { setItemNote(it, sheet.querySelector('#sNote').value); };
-  sheet.querySelector('[data-a=close]').onclick = () => { keepNote(); closeSheet(); renderItems(); };
-  sheet.querySelector('[data-a=pdf]').onclick = () => { keepNote(); setDone(it, done); closeSheet(); renderItems(); openPdfViewer(it); };
-  sheet.querySelector('[data-a=save]').onclick = () => { keepNote(); setDone(it, done); closeSheet(); renderItems(); };
-  sheet.querySelector('[data-a=print]').onclick = () => {
-    keepNote();
-    setDone(it, done);
-    closeSheet();
-    printItem(it, from, to, true);
-  };
-  paint();
-}
 
 /* =========================================================================
    YARD LIST VIEWER

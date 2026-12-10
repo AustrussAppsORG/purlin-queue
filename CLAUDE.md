@@ -9,10 +9,11 @@ served as-is by GitHub Pages from `main` (root folder) at
 is the only source of truth.**
 
 The operator picks a work order from the Smartsheet schedule, the app reads
-that work order's yard list PDF, and the operator taps Print on each mark as it
-comes off the machine. Printing a piece marks it done. Pieces are then grouped
-into packs, and each pack gets its own label with a QR code back to the
-Smartsheet row.
+that work order's yard list PDF, and the operator taps + on a line as each
+purlin comes off the machine, then Print for the labels owed (one or a few at a
+time). Made and labelled are counted separately. Pieces are then grouped into
+packs, and each pack gets its own label with a QR code back to the Smartsheet
+row.
 
 Users are production staff, not developers. Explain changes in plain steps and
 ask before big decisions. Never use em dashes in anything you write for the
@@ -89,7 +90,7 @@ Job Info File, printed to PDF. Parsed with pdf.js 3.11.174 (cdnjs).
 
 **Yard list** on the Items screen opens the PDF the list was read from (kept
 as `AppState.pdf`), drawn with pdf.js, so the operator can check the app read
-it right. **Show in yard list** in an item's sheet opens it at that line with
+it right. **Show in yard list** in a line's 📝 sheet opens it at that line with
 an orange box: each item keeps its `page`, baseline `y` and text height `h`
 from parsing. Zoom with +/−/Fit or a two-finger pinch; Close or Android back
 shuts it.
@@ -118,33 +119,43 @@ event needs a migration adding it first, or every insert of it fails.
 State is rebuilt by replaying events (`replayEvents`). Events that fail to send
 wait in the outbox and are retried; the pill in the top bar shows the count.
 
-## Colours and packs
+## Counting, printing and colours
 
-**Colour means done.** The colour is the pack being filled: every piece made
-is in a colour, or `plain` (grey) when made with no colour picked.
-`state.done[key]` is how many are made; `state.colour[key]` says how many of
-those are in which colour and is capped at done (`piecesSplit`, `cappedMap`).
-Both events are written together (`setPieces`); lowering done shrinks the
-colours to fit. The bay asked for this (Dec 2026): a separate tick and colour
-were confusing. The Items list defaults to **All**, not To do.
+Reworked with the bay, Dec 2026: "one purlin comes off the line, maybe he
+prints a few labels at a time, and he may walk away for a long time and needs
+to see where he's up to".
 
-With a colour picked, each row has **+1** on the left and, on the right,
-**Print N** (prints the rest and makes them in that colour) or, once all are
-made, **Add all** / **Undo**. Tapping the row makes the rest in that colour
-without printing. DOM-free and unit tested:
-
-- `piecesAddOne`: one more made in the colour; if all are made, one moves to
-  it (a plain one first, else from the colour with the most), so "tap the
-  row in blue, then +1 +1 green" gives 10 blue / 2 green.
-- `piecesAddAll`: the rest (and plain ones) made in the colour; all already
-  that colour takes the colour off, the pieces stay made.
-- `piecesDoneTo`: printing labels from..to makes them in the colour or plain.
-- The eraser and Clear all take colours off only; pieces stay done. The tick
-  (no colour picked) still marks a line all done (plain) or not done.
+- **Each row**: − / made count / + on the left, the 📝 button, and on the
+  right **Print N** (the labels owed), else **Add all** (with a colour, the
+  rest made in it, no printing), else **Reprint** on a finished line.
+  Tapping the middle of a row does nothing (the bay picked this; the old
+  item sheet with From/To steppers was confusing and is gone).
+- **Made** is `state.done[key]` (`set_done`). **Labelled** is
+  `state.labelled[key]`, the highest piece label printed, replayed from the
+  existing `print` events (`data.to`, kind `piece`), so no migration.
+  Owed = made − labelled (`labelsOwed`). Printing never changes made, and
+  + never prints. The footer prints every owed label on the lines shown; the
+  progress line shows "N labels to print".
+- **Reprint**: on a finished line's row, or **Reprint labels** in any line's
+  📝 sheet (with **Show in yard list**): a grid of label numbers to pick.
+- **Up to here**: `state.lastKey`, the line whose made count changed last
+  (replayed, so any tablet, days later). Orange edge and tag; opening the job
+  scrolls to it (`scrollToUpTo`).
+- **A colour is required to make a piece.** With no colour picked, + only
+  flashes the colour bar (`askForColour`). A picked colour stays picked
+  (tapping it again doesn't unpick it, there's no Done); the job opens on the
+  colour last added to (`state.lastColour`). The eraser is its own mode with
+  **Clear** per line; + is off with it. − works with or without a colour
+  (`piecesRemoveOne`: off the picked colour, else a plain one, else the
+  biggest colour).
+- **Colour means done**: `state.colour[key]` says how many of the made pieces
+  are in which colour, capped at done (`piecesSplit`, `cappedMap`). Both
+  events are written together (`setPieces`). `piecesAddOne`: one more in the
+  colour; if all are made, one moves to it, so "Add all blue, then + + green"
+  gives 10 blue / 2 green. Older plain (no colour) pieces still show grey.
 - Rows are shaded in equal bands across the row (colours, plain, then white
   for pieces not made yet), split on a slant (`COLOUR_SLANT`), with a note
-  like "10/12 blue · 2/12 green". Saved as `set_colour` with `data.colours`;
-  older whole-line rows replay as `{colour: null}`.
+  like "10/12 blue · 2/12 green". The finish (GAL) isn't shown: they're all GAL.
 
 In the pack sheet, a colour filter's **All** adds that colour's pieces, and
 the pack line remembers the colour (`contents[].colour`); packing pieces not
@@ -162,10 +173,10 @@ and prints the pack label.
 ## Notes and job times
 
 - **Item notes**: every row has a 📝 button (works in every mode) that opens
-  just the note (`openNoteSheet`: Save / Delete note). A row with a note gets a
+  the line's sheet (`openNoteSheet`: note, Save / Delete note, Reprint labels,
+  Show in yard list). A row with a note gets a
   filled yellow button with an orange dot and a yellow right edge
-  (`.has-note`). The item sheet also has a note box, at the top; the note is kept however the
-  sheet is left (Close too) and only saved if it changed. The row shows it
+  (`.has-note`). A note is only saved if it changed. The row shows it
   cut to about 40 characters (`shortNote`) in a yellow chip, beside the yard
   list's own comment (orange).
 - **Job note and times**: **Notes & times** in the session bar. Running,

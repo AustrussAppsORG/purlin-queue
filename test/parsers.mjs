@@ -26,7 +26,7 @@ const cut = appScript.indexOf(MARKER);
 if(cut < 0) throw new Error('APP STATE banner not found in index.html; update MARKER in test/parsers.mjs');
 const logic = appScript.slice(0, cut);
 const api = new Function(logic + `; return { CONFIG, groupRows, findHeaderColumns, parseYardList, parseSize, assignItemKeys,
-  replayEvents, profileName, jobProfiles, profileCounts, shortNote, minutesText, sessionsMinutes, timesFrom, openSessionsFrom, packedQty, nextPackNumber, pieceLabelZpl, packLabelZpl, packLabelPages, testLabelZpl,
+  replayEvents, piecesRemoveOne, labelsOwed, profileName, jobProfiles, profileCounts, shortNote, minutesText, sessionsMinutes, timesFrom, openSessionsFrom, packedQty, nextPackNumber, pieceLabelZpl, packLabelZpl, packLabelPages, testLabelZpl,
   zplText, labelDots, fitFont, getPageItems, pieceLabelLayout, packLabelLayouts, layoutHtml, fitHeadLine, colourSplit, colourAddOne, colourAll, colourBackground, piecesSplit, piecesAddOne, piecesAddAll, piecesDoneTo };`)();
 
 let failures = 0, checks = 0;
@@ -171,6 +171,27 @@ if(multi){
 }
 
 console.log('Units');
+{
+  // Made and labelled are separate (Dec 2026).
+  eq(api.labelsOwed(6, 4), 2, 'owed: made but not labelled');
+  eq(api.labelsOwed(3, 5), 0, 'owed never goes below 0 (one taken off after printing)');
+  eq(api.piecesRemoveOne({ blue: 8, green: 2 }, 10, 'green'), { colours: { green: 1, blue: 8 }, done: 9 }, '-1 in green comes off green');
+  eq(api.piecesRemoveOne({ blue: 8 }, 10, 'green'), { colours: { blue: 8 }, done: 9 }, '-1 takes a plain one before a colour');
+  eq(api.piecesRemoveOne({ blue: 8, green: 2 }, 10, null), { colours: { green: 2, blue: 7 }, done: 9 }, '-1 with no colour: from the colour with the most');
+  eq(api.piecesRemoveOne({}, 0, 'blue'), { colours: {}, done: 0 }, '-1 at nothing made stays at 0');
+  const st = api.replayEvents([
+    { id: 1, event: 'set_done', item_key: 'R101', data: { done: 4 } },
+    { id: 2, event: 'print', item_key: 'R101', data: { kind: 'piece', labels: 4, from: 1, to: 4 } },
+    { id: 3, event: 'print', item_key: 'R101', data: { kind: 'piece', labels: 1, from: 2, to: 2 } },
+    { id: 4, event: 'set_colour', item_key: 'R102', data: { colours: { blue: 3 } } },
+    { id: 5, event: 'set_done', item_key: 'R102', data: { done: 3 } },
+    { id: 6, event: 'set_colour', item_key: 'R102', data: { colours: { blue: 2 } } },
+    { id: 7, event: 'print', item_key: null, data: { kind: 'pack', labels: 1, number: 1 } }
+  ]);
+  eq(st.labelled, { R101: 4 }, 'labelled = highest piece label printed; reprints and pack labels do not move it');
+  eq(st.lastKey, 'R102', 'up to here = the line whose made count changed last');
+  eq(st.lastColour, 'blue', 'last colour added to, for opening the job on it (taking one off does not change it)');
+}
 {
   const J = (id, ...sizes) => ({ id, sizes: sizes.map(size => ({ size })) });
   eq(api.profileName('(RIH) EC250 x 1.90 BMT'), 'EC250 x 1.9', 'profile name tidied');
