@@ -106,6 +106,7 @@ check(cards.length === 1, 'To do shows only open Purlins work orders (got ' + ca
 check(cards[0] && cards[0].textContent.includes('W-14551') && cards[0].textContent.includes('Factory'), 'card shows work order and Factory');
 check(cards[0] && cards[0].querySelector('.live-token'), 'In progress token from an open session in Supabase');
 check(cards[0] && cards[0].textContent.includes('EC250 x 1.90'), 'card shows the size from P_Size');
+check(!$('#jobProfiles button'), 'no profile buttons when the list has only one profile');
 click($('#jobListTabs button[data-list=completed]'));
 check($$('.job-card').length === 1 && $('.job-card').textContent.includes('W-14550'), 'Completed list');
 click($('#jobListTabs button[data-list=todo]'));

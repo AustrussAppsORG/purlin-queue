@@ -2440,6 +2440,14 @@ var qrcode = function() {
   }
   #jobListTabs button.active{background:var(--charcoal);border-color:var(--charcoal);color:#fff;}
   #jobSearchBar{display:flex;align-items:center;gap:8px;margin-bottom:10px;}
+  #jobProfiles{display:flex;align-items:center;gap:6px;margin-bottom:10px;flex-wrap:wrap;}
+  #jobProfiles:empty{display:none;}
+  #jobProfiles .lbl{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-right:4px;}
+  #jobProfiles button{min-height:46px;padding:0 14px;border-radius:12px;border:2px solid #DDD7CF;background:#fff;font-size:15px;font-weight:800;color:var(--text);}
+  #jobProfiles button .n{font-weight:700;color:var(--muted);margin-left:6px;font-size:13px;}
+  #jobProfiles button.active{background:var(--orange);border-color:var(--orange);color:#fff;}
+  #jobProfiles button.active .n{color:#fff;}
+  .chip.dark.match{background:var(--orange);border-color:var(--orange);color:#fff;}
   #jobSearchInput{flex:1;}
   #btnClearJobSearch{min-height:var(--tap);padding:0 16px;border:none;border-radius:12px;background:var(--charcoal-2);color:#fff;font-size:14px;font-weight:700;display:none;}
   .job-card{
@@ -2742,6 +2750,7 @@ var qrcode = function() {
           <input type="text" id="jobSearchInput" placeholder="Search work order or zone..." autocomplete="off">
           <button id="btnClearJobSearch">Clear</button>
         </div>
+        <div id="jobProfiles"></div>
         <button class="btn secondary row-gap" id="btnRefreshJobs">Refresh list</button>
         <div id="jobListContainer"></div>
       </div>
@@ -2900,7 +2909,7 @@ var qrcode = function() {
    CONFIG
    ========================================================================= */
 // Shown in Settings, to check which version a tablet has loaded.
-const APP_VERSION = '2026-12-09e';
+const APP_VERSION = '2026-12-10b';
 
 const CONFIG = {
   // "Purlin - Work Orders" report: every Purlins work order on the Work Order
@@ -3428,7 +3437,7 @@ function roomFor(text, size){ return Math.ceil(String(text).length * size * 0.66
    grey bar along the bottom whose left end follows the triangle's slope. The
    printer only does black, so both colours print black with a thin white gap
    above the bar. On a label it sits white on the black top bar. */
-const LOGO_ASPECT = 116 / 138;   // width / height
+const LOGO_ASPECT = 200 / 240;   // width / height, from the official logo PNG
 function inPolygon(px, py, poly){
   let c = false;
   for(let i = 0, j = poly.length - 1; i < poly.length; j = i++){
@@ -3441,7 +3450,9 @@ function inPolygon(px, py, poly){
 // black round it.
 function logoBox(x, y, h, pad){
   const w = Math.round(h * LOGO_ASPECT);
-  const top = 0.167, tx = 0.81, bar = 0.848, slope = tx / (1 - top);
+  // Measured from the official logo PNG (Dec 2026): the white triangle's top,
+  // its upright edge and the grey band, as fractions of the square.
+  const top = 0.178, tx = 0.808, bar = 0.847, slope = tx / (1 - top);
   const gy = Math.max(2, Math.round(h * 0.035)) / h;
   const by = bar + gy, bx = (1 - by) * slope, gx = gy * 1.6;
   const orange = [[0, 0], [1, 0], [1, bar], [tx, bar], [tx, top], [0, 1]];
@@ -3682,6 +3693,28 @@ function testLabelZpl(cfg){
 }
 
 /* =========================================================================
+   JOB PROFILES (DOM-free)
+   ========================================================================= */
+// A report size as one tidy name: "(RIH) EC250 x 1.90 BMT" -> "EC250 x 1.9",
+// "251mm I.D. x 1.90 BMT" -> "251mm I.D. x 1.9".
+function profileName(size){
+  const s = String(size || '').replace(/^\((RIH|OI)\)\s*/i, '').replace(/\s*BMT\s*$/i, '').trim();
+  const m = s.match(/^(.*?)\s*x\s*(\d+(?:\.\d+)?)$/i);
+  return m ? m[1].trim() + ' x ' + parseFloat(m[2]) : s;
+}
+function jobProfiles(job){
+  return [...new Set((job.sizes || []).map(z => profileName(z.size)).filter(Boolean))];
+}
+// The profile buttons on the Jobs screen (the bay asked, Dec 2026): every
+// profile on the list with how many jobs use it, most used first.
+function profileCounts(jobs){
+  const map = new Map();
+  jobs.forEach(j => jobProfiles(j).forEach(p => map.set(p, (map.get(p) || 0) + 1)));
+  return [...map].map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
+
+/* =========================================================================
    APP STATE
    ========================================================================= */
 const Store = {
@@ -3722,6 +3755,7 @@ const Store = {
 
 const AppState = {
   jobList: 'todo',
+  jobProfile: '',   // '' = all, else a profileName
   jobSearchTerm: '',
   reportJobs: null,
   jobs: [],
@@ -4231,6 +4265,22 @@ document.querySelectorAll('#jobListTabs button').forEach(btn => btn.addEventList
   document.querySelectorAll('#jobListTabs button').forEach(b => b.classList.toggle('active', b === btn));
   applyJobList();
 }));
+document.getElementById('jobProfiles').addEventListener('click', e => {
+  const btn = e.target.closest('button');
+  if(!btn) return;
+  AppState.jobProfile = btn.dataset.p;
+  renderJobList();
+});
+function renderJobProfiles(){
+  const box = document.getElementById('jobProfiles');
+  const counts = profileCounts(AppState.jobs || []);
+  if(AppState.jobProfile && !counts.some(c => c.name === AppState.jobProfile)) AppState.jobProfile = '';
+  if(counts.length < 2){ box.innerHTML = ''; return; }
+  const b = (p, label, n) => '<button data-p="' + escapeHtml(p) + '"' + (AppState.jobProfile === p ? ' class="active"' : '') + '>' +
+    escapeHtml(label) + (n != null ? '<span class="n">' + n + '</span>' : '') + '</button>';
+  box.innerHTML = '<span class="lbl">Profile</span>' + b('', 'All') +
+    counts.map(c => b(c.name, c.name.replace(' x ', ' \u00d7 '), c.count)).join('');
+}
 document.getElementById('jobSearchInput').addEventListener('input', e => {
   AppState.jobSearchTerm = e.target.value;
   document.getElementById('btnClearJobSearch').style.display = AppState.jobSearchTerm ? 'block' : 'none';
@@ -4297,39 +4347,43 @@ function renderJobList(){
     container.innerHTML = '<div class="empty">' + (AppState.jobList === 'completed' ? 'No completed purlin work orders.' : 'No purlin work orders to do.') + '</div>';
     return;
   }
+  renderJobProfiles();
   const term = (AppState.jobSearchTerm || '').trim();
-  const visible = AppState.jobs.filter(j => jobMatches(j, term));
+  const prof = AppState.jobProfile;
+  const visible = AppState.jobs.filter(j => jobMatches(j, term) && (!prof || jobProfiles(j).includes(prof)));
   if(!visible.length){
-    container.innerHTML = '<div class="empty">No jobs match &ldquo;' + escapeHtml(term) + '&rdquo;</div>';
+    container.innerHTML = '<div class="empty">No jobs match' + (term ? ' &ldquo;' + escapeHtml(term) + '&rdquo;' : '') + (prof ? ' with ' + escapeHtml(prof) : '') + '</div>';
     return;
   }
   container.innerHTML = '';
-  visible.forEach(job => {
-    const done = job.complete === 'Complete';
-    const div = document.createElement('div');
-    div.className = 'job-card';
-    div.innerHTML =
-      '<div class="card-top">' +
-        '<span class="wo-id">' + escapeHtml(job.workOrderId || '—') + '</span>' +
-        '<span class="status-tokens">' +
-          (job.liveSince ? '<span class="live-token"><span class="pulse"></span>In progress</span>' : '') +
-          '<span class="started-token' + (done ? ' complete' : job.started ? ' yes' : '') + '">' +
-            (done ? 'Complete' : job.started ? 'Started' : 'Not started') + '</span>' +
-        '</span>' +
+  visible.forEach(job => container.appendChild(jobCard(job)));
+}
+
+function jobCard(job){
+  const done = job.complete === 'Complete';
+  const div = document.createElement('div');
+  div.className = 'job-card';
+  div.innerHTML =
+    '<div class="card-top">' +
+      '<span class="wo-id">' + escapeHtml(job.workOrderId || '—') + '</span>' +
+      '<span class="status-tokens">' +
+        (job.liveSince ? '<span class="live-token"><span class="pulse"></span>In progress</span>' : '') +
+        '<span class="started-token' + (done ? ' complete' : job.started ? ' yes' : '') + '">' +
+          (done ? 'Complete' : job.started ? 'Started' : 'Not started') + '</span>' +
+      '</span>' +
+    '</div>' +
+    '<div class="card-body">' +
+      '<div class="zone">' + escapeHtml(job.zone) + '</div>' +
+      '<div class="meta">' +
+        purposeChip(job.purpose) +
+        job.sizes.map(s => '<span class="chip dark' + (AppState.jobProfile && profileName(s.size) === AppState.jobProfile ? ' match' : '') + '">' + escapeHtml(s.size.replace(/\s*BMT$/i, '')) +
+          (s.metres ? ' &middot; ' + Math.round(s.metres) + ' m' : '') + '</span>').join('') +
+        (job.weight ? '<span><b>' + Math.round(job.weight).toLocaleString() + '</b> kg</span>' : '') +
+        (job.startDate ? '<span><b>Start</b> ' + escapeHtml(formatDate(job.startDate)) + '</span>' : '') +
       '</div>' +
-      '<div class="card-body">' +
-        '<div class="zone">' + escapeHtml(job.zone) + '</div>' +
-        '<div class="meta">' +
-          purposeChip(job.purpose) +
-          job.sizes.map(s => '<span class="chip dark">' + escapeHtml(s.size.replace(/\s*BMT$/i, '')) +
-            (s.metres ? ' &middot; ' + Math.round(s.metres) + ' m' : '') + '</span>').join('') +
-          (job.weight ? '<span><b>' + Math.round(job.weight).toLocaleString() + '</b> kg</span>' : '') +
-          (job.startDate ? '<span><b>Start</b> ' + escapeHtml(formatDate(job.startDate)) + '</span>' : '') +
-        '</div>' +
-      '</div>';
-    div.addEventListener('click', () => openJob(job));
-    container.appendChild(div);
-  });
+    '</div>';
+  div.addEventListener('click', () => openJob(job));
+  return div;
 }
 
 /* =========================================================================
