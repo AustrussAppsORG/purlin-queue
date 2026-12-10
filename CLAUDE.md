@@ -49,12 +49,12 @@ are separate files on purpose, never merge them.
   Work Order sheet `8417646009601924`. To do / Completed is split on the
   Complete column. Order: Scheduled Start Date first where it's filled in
   (mostly blank as of Dec 2026), then the report's own row order.
-- **Sort** on the Jobs screen: Schedule (that order), Thin gauge first or
-  Thick gauge first (the bay asked, Dec 2026, to cut coil changes). The gauge
-  sorts group jobs under headings, 1.9 only / 1.9 + 2.4 mixed / 2.4 only
-  (reversed for thick), schedule order inside each, no gauge last
-  (`jobGauges` from P_Size, `gaugeGroups`; DOM-free, tested). Each card has a
-  gauge badge. The choice lasts until the app is closed (not saved).
+- **Profile buttons** on the Jobs screen (the bay asked, Dec 2026, instead of
+  a thin/thick gauge sort): All, then one button per profile + gauge on the
+  list ("EC250 x 1.9", "251mm I.D. x 1.9"...) with its job count, most used
+  first. Tapping one shows only jobs using it and turns that size chip orange
+  on each card (`profileName`, `jobProfiles`, `profileCounts`; DOM-free,
+  tested). Hidden when the list has only one profile; not saved.
 - Useful report columns: Primary, Complete, Project & Zone Number, Work Order
   Type, Scheduled Start/End Date, P_Purpose (Site/Factory), P_Size #1-5,
   P_Meters #n, P_Total Weight (kg).

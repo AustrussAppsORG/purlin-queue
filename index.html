@@ -2440,14 +2440,14 @@ var qrcode = function() {
   }
   #jobListTabs button.active{background:var(--charcoal);border-color:var(--charcoal);color:#fff;}
   #jobSearchBar{display:flex;align-items:center;gap:8px;margin-bottom:10px;}
-  #jobSort{display:flex;align-items:center;gap:6px;margin-bottom:10px;flex-wrap:wrap;}
-  #jobSort .lbl{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-right:4px;}
-  #jobSort button{min-height:46px;padding:0 16px;border-radius:12px;border:2px solid var(--border, #DDD7CF);background:#fff;font-size:15px;font-weight:800;color:var(--text);}
-  #jobSort button.active{background:var(--charcoal);border-color:var(--charcoal);color:#fff;}
-  .job-group{display:flex;align-items:baseline;justify-content:space-between;margin:18px 2px 8px;padding-bottom:6px;border-bottom:3px solid var(--orange);font-size:18px;font-weight:800;}
-  .job-group:first-child{margin-top:4px;}
-  .job-group .n{font-size:13px;font-weight:700;color:var(--muted);}
-  .gauge-token{display:inline-block;margin-left:10px;padding:3px 9px;border-radius:7px;background:#fff;color:var(--charcoal);font-size:13px;font-weight:900;letter-spacing:.02em;}
+  #jobProfiles{display:flex;align-items:center;gap:6px;margin-bottom:10px;flex-wrap:wrap;}
+  #jobProfiles:empty{display:none;}
+  #jobProfiles .lbl{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-right:4px;}
+  #jobProfiles button{min-height:46px;padding:0 14px;border-radius:12px;border:2px solid #DDD7CF;background:#fff;font-size:15px;font-weight:800;color:var(--text);}
+  #jobProfiles button .n{font-weight:700;color:var(--muted);margin-left:6px;font-size:13px;}
+  #jobProfiles button.active{background:var(--orange);border-color:var(--orange);color:#fff;}
+  #jobProfiles button.active .n{color:#fff;}
+  .chip.dark.match{background:var(--orange);border-color:var(--orange);color:#fff;}
   #jobSearchInput{flex:1;}
   #btnClearJobSearch{min-height:var(--tap);padding:0 16px;border:none;border-radius:12px;background:var(--charcoal-2);color:#fff;font-size:14px;font-weight:700;display:none;}
   .job-card{
@@ -2750,12 +2750,7 @@ var qrcode = function() {
           <input type="text" id="jobSearchInput" placeholder="Search work order or zone..." autocomplete="off">
           <button id="btnClearJobSearch">Clear</button>
         </div>
-        <div id="jobSort">
-          <span class="lbl">Sort</span>
-          <button data-sort="schedule" class="active">Schedule</button>
-          <button data-sort="thin">Thin gauge first</button>
-          <button data-sort="thick">Thick gauge first</button>
-        </div>
+        <div id="jobProfiles"></div>
         <button class="btn secondary row-gap" id="btnRefreshJobs">Refresh list</button>
         <div id="jobListContainer"></div>
       </div>
@@ -2914,7 +2909,7 @@ var qrcode = function() {
    CONFIG
    ========================================================================= */
 // Shown in Settings, to check which version a tablet has loaded.
-const APP_VERSION = '2026-12-10a';
+const APP_VERSION = '2026-12-10b';
 
 const CONFIG = {
   // "Purlin - Work Orders" report: every Purlins work order on the Work Order
@@ -3698,38 +3693,25 @@ function testLabelZpl(cfg){
 }
 
 /* =========================================================================
-   JOB GAUGES (DOM-free)
+   JOB PROFILES (DOM-free)
    ========================================================================= */
-// Gauges (BMT) a job uses, from its P_Size columns ("EC250 x 1.90 BMT"):
-// ['1.9'], ['1.9', '2.4'], or [] when none are filled in.
-function jobGauges(job){
-  const g = new Set();
-  (job.sizes || []).forEach(s => {
-    const m = String(s.size || '').match(/x\s*(\d+(?:\.\d+)?)/i);
-    if(m) g.add(String(parseFloat(m[1])));
-  });
-  return [...g].sort((a, b) => a - b);
+// A report size as one tidy name: "(RIH) EC250 x 1.90 BMT" -> "EC250 x 1.9",
+// "251mm I.D. x 1.90 BMT" -> "251mm I.D. x 1.9".
+function profileName(size){
+  const s = String(size || '').replace(/^\((RIH|OI)\)\s*/i, '').replace(/\s*BMT\s*$/i, '').trim();
+  const m = s.match(/^(.*?)\s*x\s*(\d+(?:\.\d+)?)$/i);
+  return m ? m[1].trim() + ' x ' + parseFloat(m[2]) : s;
 }
-// The Jobs screen's gauge sort (the bay asked, Dec 2026: fewer coil
-// changes). Groups jobs by the gauges they use; thin first runs 1.9 only,
-// 1.9 + 2.4, 2.4 only, thick first the other way. Jobs with no gauge go last.
-// The order inside a group is kept (the schedule order).
-function gaugeGroups(jobs, thickFirst){
+function jobProfiles(job){
+  return [...new Set((job.sizes || []).map(z => profileName(z.size)).filter(Boolean))];
+}
+// The profile buttons on the Jobs screen (the bay asked, Dec 2026): every
+// profile on the list with how many jobs use it, most used first.
+function profileCounts(jobs){
   const map = new Map();
-  jobs.forEach(j => {
-    const g = jobGauges(j), key = g.join(' + ');
-    if(!map.has(key)) map.set(key, { key, gauges: g, jobs: [] });
-    map.get(key).jobs.push(j);
-  });
-  const groups = [...map.values()];
-  groups.forEach(gr => {
-    gr.label = !gr.gauges.length ? 'Gauge not given' : gr.gauges.length > 1 ? gr.key + ' mixed' : gr.key + ' only';
-  });
-  const lo = gr => +gr.gauges[0], hi = gr => +gr.gauges[gr.gauges.length - 1];
-  return groups.sort((a, b) => {
-    if(!a.gauges.length || !b.gauges.length) return !a.gauges.length - !b.gauges.length;
-    return thickFirst ? (hi(b) - hi(a)) || (lo(b) - lo(a)) : (lo(a) - lo(b)) || (hi(a) - hi(b));
-  });
+  jobs.forEach(j => jobProfiles(j).forEach(p => map.set(p, (map.get(p) || 0) + 1)));
+  return [...map].map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
 /* =========================================================================
@@ -3773,7 +3755,7 @@ const Store = {
 
 const AppState = {
   jobList: 'todo',
-  jobSort: 'schedule',   // or 'thin' / 'thick' (gauge)
+  jobProfile: '',   // '' = all, else a profileName
   jobSearchTerm: '',
   reportJobs: null,
   jobs: [],
@@ -4283,11 +4265,22 @@ document.querySelectorAll('#jobListTabs button').forEach(btn => btn.addEventList
   document.querySelectorAll('#jobListTabs button').forEach(b => b.classList.toggle('active', b === btn));
   applyJobList();
 }));
-document.querySelectorAll('#jobSort button').forEach(btn => btn.addEventListener('click', () => {
-  AppState.jobSort = btn.dataset.sort;
-  document.querySelectorAll('#jobSort button').forEach(b => b.classList.toggle('active', b === btn));
+document.getElementById('jobProfiles').addEventListener('click', e => {
+  const btn = e.target.closest('button');
+  if(!btn) return;
+  AppState.jobProfile = btn.dataset.p;
   renderJobList();
-}));
+});
+function renderJobProfiles(){
+  const box = document.getElementById('jobProfiles');
+  const counts = profileCounts(AppState.jobs || []);
+  if(AppState.jobProfile && !counts.some(c => c.name === AppState.jobProfile)) AppState.jobProfile = '';
+  if(counts.length < 2){ box.innerHTML = ''; return; }
+  const b = (p, label, n) => '<button data-p="' + escapeHtml(p) + '"' + (AppState.jobProfile === p ? ' class="active"' : '') + '>' +
+    escapeHtml(label) + (n != null ? '<span class="n">' + n + '</span>' : '') + '</button>';
+  box.innerHTML = '<span class="lbl">Profile</span>' + b('', 'All') +
+    counts.map(c => b(c.name, c.name.replace(' x ', ' \u00d7 '), c.count)).join('');
+}
 document.getElementById('jobSearchInput').addEventListener('input', e => {
   AppState.jobSearchTerm = e.target.value;
   document.getElementById('btnClearJobSearch').style.display = AppState.jobSearchTerm ? 'block' : 'none';
@@ -4354,35 +4347,25 @@ function renderJobList(){
     container.innerHTML = '<div class="empty">' + (AppState.jobList === 'completed' ? 'No completed purlin work orders.' : 'No purlin work orders to do.') + '</div>';
     return;
   }
+  renderJobProfiles();
   const term = (AppState.jobSearchTerm || '').trim();
-  const visible = AppState.jobs.filter(j => jobMatches(j, term));
+  const prof = AppState.jobProfile;
+  const visible = AppState.jobs.filter(j => jobMatches(j, term) && (!prof || jobProfiles(j).includes(prof)));
   if(!visible.length){
-    container.innerHTML = '<div class="empty">No jobs match &ldquo;' + escapeHtml(term) + '&rdquo;</div>';
+    container.innerHTML = '<div class="empty">No jobs match' + (term ? ' &ldquo;' + escapeHtml(term) + '&rdquo;' : '') + (prof ? ' with ' + escapeHtml(prof) : '') + '</div>';
     return;
   }
   container.innerHTML = '';
-  if(AppState.jobSort === 'schedule'){
-    visible.forEach(job => container.appendChild(jobCard(job)));
-    return;
-  }
-  gaugeGroups(visible, AppState.jobSort === 'thick').forEach(gr => {
-    const h = document.createElement('div');
-    h.className = 'job-group';
-    h.innerHTML = '<span>' + escapeHtml(gr.label) + '</span><span class="n">' + gr.jobs.length + (gr.jobs.length === 1 ? ' job' : ' jobs') + '</span>';
-    container.appendChild(h);
-    gr.jobs.forEach(job => container.appendChild(jobCard(job)));
-  });
+  visible.forEach(job => container.appendChild(jobCard(job)));
 }
 
 function jobCard(job){
   const done = job.complete === 'Complete';
-  const gauges = jobGauges(job);
   const div = document.createElement('div');
   div.className = 'job-card';
   div.innerHTML =
     '<div class="card-top">' +
-      '<span><span class="wo-id">' + escapeHtml(job.workOrderId || '—') + '</span>' +
-        (gauges.length ? '<span class="gauge-token">' + escapeHtml(gauges.join(' + ')) + '</span>' : '') + '</span>' +
+      '<span class="wo-id">' + escapeHtml(job.workOrderId || '—') + '</span>' +
       '<span class="status-tokens">' +
         (job.liveSince ? '<span class="live-token"><span class="pulse"></span>In progress</span>' : '') +
         '<span class="started-token' + (done ? ' complete' : job.started ? ' yes' : '') + '">' +
@@ -4393,7 +4376,7 @@ function jobCard(job){
       '<div class="zone">' + escapeHtml(job.zone) + '</div>' +
       '<div class="meta">' +
         purposeChip(job.purpose) +
-        job.sizes.map(s => '<span class="chip dark">' + escapeHtml(s.size.replace(/\s*BMT$/i, '')) +
+        job.sizes.map(s => '<span class="chip dark' + (AppState.jobProfile && profileName(s.size) === AppState.jobProfile ? ' match' : '') + '">' + escapeHtml(s.size.replace(/\s*BMT$/i, '')) +
           (s.metres ? ' &middot; ' + Math.round(s.metres) + ' m' : '') + '</span>').join('') +
         (job.weight ? '<span><b>' + Math.round(job.weight).toLocaleString() + '</b> kg</span>' : '') +
         (job.startDate ? '<span><b>Start</b> ' + escapeHtml(formatDate(job.startDate)) + '</span>' : '') +

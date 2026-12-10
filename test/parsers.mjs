@@ -26,7 +26,7 @@ const cut = appScript.indexOf(MARKER);
 if(cut < 0) throw new Error('APP STATE banner not found in index.html; update MARKER in test/parsers.mjs');
 const logic = appScript.slice(0, cut);
 const api = new Function(logic + `; return { CONFIG, groupRows, findHeaderColumns, parseYardList, parseSize, assignItemKeys,
-  replayEvents, jobGauges, gaugeGroups, shortNote, minutesText, sessionsMinutes, timesFrom, openSessionsFrom, packedQty, nextPackNumber, pieceLabelZpl, packLabelZpl, packLabelPages, testLabelZpl,
+  replayEvents, profileName, jobProfiles, profileCounts, shortNote, minutesText, sessionsMinutes, timesFrom, openSessionsFrom, packedQty, nextPackNumber, pieceLabelZpl, packLabelZpl, packLabelPages, testLabelZpl,
   zplText, labelDots, fitFont, getPageItems, pieceLabelLayout, packLabelLayouts, layoutHtml, fitHeadLine, colourSplit, colourAddOne, colourAll, colourBackground, piecesSplit, piecesAddOne, piecesAddAll, piecesDoneTo };`)();
 
 let failures = 0, checks = 0;
@@ -173,13 +173,11 @@ if(multi){
 console.log('Units');
 {
   const J = (id, ...sizes) => ({ id, sizes: sizes.map(size => ({ size })) });
-  eq(api.jobGauges(J(1, 'EC250 x 1.90 BMT', '251mm I.D. x 2.40 BMT', 'EC250 x 2.40 BMT')), ['1.9', '2.4'], 'gauges from P_Size, once each, thin first');
-  eq(api.jobGauges(J(2)), [], 'no sizes, no gauge');
-  const jobs = [J('a', 'EC250 x 2.40 BMT'), J('b', 'EC250 x 1.90 BMT', 'EC250 x 2.40 BMT'), J('c'), J('d', '151mm I.D. x 1.90 BMT'), J('e', 'EC200 x 1.90 BMT')];
-  const thin = api.gaugeGroups(jobs, false);
-  eq(thin.map(g => g.label), ['1.9 only', '1.9 + 2.4 mixed', '2.4 only', 'Gauge not given'], 'thin gauge first: 1.9, mixed, 2.4, then none');
-  eq(thin[0].jobs.map(j => j.id), ['d', 'e'], 'order inside a group is kept');
-  eq(api.gaugeGroups(jobs, true).map(g => g.label), ['2.4 only', '1.9 + 2.4 mixed', '1.9 only', 'Gauge not given'], 'thick gauge first');
+  eq(api.profileName('(RIH) EC250 x 1.90 BMT'), 'EC250 x 1.9', 'profile name tidied');
+  eq(api.profileName('251mm I.D. x 2.40 BMT'), '251mm I.D. x 2.4', 'siderail profile name');
+  eq(api.jobProfiles(J(1, 'EC250 x 1.90 BMT', 'EC250 x 1.90 BMT', '251mm I.D. x 1.90 BMT')), ['EC250 x 1.9', '251mm I.D. x 1.9'], 'profiles once each');
+  const jobs = [J('a', 'EC250 x 2.40 BMT'), J('b', 'EC250 x 1.90 BMT', '251mm I.D. x 1.90 BMT'), J('c'), J('d', 'EC250 x 1.90 BMT')];
+  eq(api.profileCounts(jobs), [{ name: 'EC250 x 1.9', count: 2 }, { name: '251mm I.D. x 1.9', count: 1 }, { name: 'EC250 x 2.4', count: 1 }], 'profile buttons: most used first');
 }
 eq(api.parseSize('C250 x 1.9 BMT'), { profile: 'C250', gauge: '1.9' }, 'parseSize C250');
 eq(api.parseSize('SR 251 x 1.9 BMT'), { profile: 'SR251', gauge: '1.9' }, 'parseSize SR 251');
