@@ -25,12 +25,12 @@ const fixture = JSON.parse(fs.readFileSync(path.join(here, 'fixtures', '25411-LG
 
 const report = {
   totalRowCount: 3,
-  columns: ['Primary', 'Complete', 'Project & Zone Number', 'Work Order Type', 'Scheduled Start Date', 'P_Purpose', 'P_Total Weight (kg)', 'P_Size #1', 'P_Meters #1 (m)']
+  columns: ['Primary', 'Complete', 'Project & Zone Number', 'Work Order Type', 'Scheduled Start Date', 'P_Purpose', 'P_Total Weight (kg)', 'P_Size #1', 'P_Meters #1 (m)', 'Created']
     .map((t, i) => ({ title: t, virtualId: 100 + i })),
   rows: [
-    { id: 11, sheetId: 8417646009601924, cells: cells(['W-14551', 'Not Started', '25411 - The Ponds - F1', 'Purlins', null, 'Factory', 9656, '(RIH) EC250 x 1.90 BMT', 1500]) },
-    { id: 12, sheetId: 8417646009601924, cells: cells(['W-14550', 'Complete', '25411 - The Ponds - F1', 'Purlins', null, 'Site', 655, '(RIH) EC250 x 1.90 BMT', 90]) },
-    { id: 13, sheetId: 8417646009601924, cells: cells(['W-14400', 'Not Started', '99999 - Elsewhere - 1', 'Structural', null, '', 0, '', 0]) }
+    { id: 11, sheetId: 8417646009601924, cells: cells(['W-14551', 'Not Started', '25411 - The Ponds - F1', 'Purlins', null, 'Factory', 9656, '(RIH) EC250 x 1.90 BMT', 1500, '2026-12-10T01:00:00Z']) },
+    { id: 12, sheetId: 8417646009601924, cells: cells(['W-14550', 'Complete', '25411 - The Ponds - F1', 'Purlins', null, 'Site', 655, '(RIH) EC250 x 1.90 BMT', 90, '2026-12-01T01:00:00Z']) },
+    { id: 13, sheetId: 8417646009601924, cells: cells(['W-14400', 'Not Started', '99999 - Elsewhere - 1', 'Structural', null, '', 0, '', 0, '2026-12-11T01:00:00Z']) }
   ]
 };
 function cells(vals){ return vals.map((v, i) => ({ virtualColumnId: 100 + i, value: v })); }
@@ -46,6 +46,8 @@ const dom = new JSDOM(html, {
   beforeParse(window){
     window.localStorage.setItem('pq_worker_url', 'https://proxy.example.workers.dev');
     window.localStorage.setItem('pq_app_key', 'k');
+    window.localStorage.setItem('pq_jobs_seen', '2026-12-05T00:00:00Z');
+    window.open = (u) => { window.__opened = u; };
     window.TextEncoder = TextEncoder; // Chrome has it; jsdom's window doesn't
     window.print = () => { window.__printed = (window.__printed || 0) + 1; };
     window.pdfjsLib = {
@@ -107,6 +109,14 @@ check(cards[0] && cards[0].textContent.includes('W-14551') && cards[0].textConte
 check(cards[0] && cards[0].querySelector('.live-token'), 'In progress token from an open session in Supabase');
 check(cards[0] && cards[0].textContent.includes('EC250 x 1.90'), 'card shows the size from P_Size');
 check(!$('#jobProfiles button'), 'no profile buttons when the list has only one profile');
+check($('#newJobsBanner').style.display !== 'none' && $('#newJobsBanner').textContent.includes('New job added') && $('#newJobsBanner').textContent.includes('W-14551'),
+  'banner: a work order created since this tablet last looked (got "' + $('#newJobsBanner').textContent + '")');
+check(cards[0] && cards[0].querySelector('.new-token') && cards[0].classList.contains('is-new'), 'NEW on the new job\'s card');
+check($('#tabbar button[data-tab=jobs]').classList.contains('has-new'), 'dot on the Jobs tab');
+click($('#newJobsBanner [data-a=seen]'));
+check($('#newJobsBanner').style.display === 'none' && !$('.job-card .new-token') && window.localStorage.getItem('pq_jobs_seen') === '2026-12-10T01:00:00Z',
+  'Got it: banner and NEW go, newest Created kept as seen (got ' + window.localStorage.getItem('pq_jobs_seen') + ')');
+check(!$('#tabbar button[data-tab=jobs]').classList.contains('has-new'), 'and the tab dot goes');
 click($('#jobListTabs button[data-list=completed]'));
 check($$('.job-card').length === 1 && $('.job-card').textContent.includes('W-14550'), 'Completed list');
 click($('#jobListTabs button[data-list=todo]'));
@@ -128,10 +138,17 @@ check(!$$('.item-row .m').some(m => m.textContent === 'R101'), 'To do hides the 
 console.log('Count and print');
 const rowOf = m => $$('.item-row').find(r => r.querySelector('.m').textContent === m);
 const made = m => +rowOf(m).querySelector('.cnt b').textContent;
+const want = m => +rowOf(m).querySelector('.pcnt b').textContent;
+// Add all now lives in the Purlins cut number's sheet.
+const addAll = m => { click(rowOf(m).querySelector('[data-c=set]')); click($('#modalSheet [data-p=all]')); };
 click($('#statusChips button[data-status=all]'));
 check(rowOf('R101').classList.contains('upto') && rowOf('R101').querySelector('.upto-tag'), 'Up to here: the line changed last (R101, from Supabase)');
 check($('#owedSummary').textContent === '23 labels to print', 'labels still to print show by the progress bar (got ' + $('#owedSummary').textContent + ')');
-check(rowOf('R101').querySelector('[data-a=print]').textContent.includes('Print 23'), 'made but never labelled: Print 23');
+check(want('R101') === 23 && !rowOf('R101').querySelector('[data-a=print]').disabled, 'made but never labelled: Print labels counter starts at 23');
+check(rowOf('R101').querySelector('.counter.cut .cap').textContent === 'Purlins cut' && rowOf('R101').querySelector('.counter.prn .cap').textContent === 'Print labels', 'two counters: Purlins cut and Print labels');
+click($('#btnWorkRecord'));
+check(window.__opened === 'https://app.smartsheet.com/b/form/cc75583690834c919a50dcbd0c579bf2?Order%20ID=W-14551&Department=Purlins&Project=25411%20-%20The%20Ponds%20-%20F1',
+  'Work record opens the form filled in for this work order (got ' + window.__opened + ')');
 check(!rowOf('R102').querySelector('.specs').textContent.includes('GAL'), 'no GAL on the rows');
 const before0 = posted.length;
 click(rowOf('R102').querySelector('[data-c="+"]'));
@@ -146,7 +163,7 @@ await settle();
 check(made('R102') === 3 && posted.some(e => e.event === 'set_done' && e.item_key === 'R102' && e.data.done === 3), '+ +  + : 3 made, saved to Supabase');
 check(posted.filter(e => e.event === 'set_colour' && e.item_key === 'R102').pop().data.colours.blue === 3, 'made in blue');
 check(rowOf('R102').classList.contains('upto') && !rowOf('R101').classList.contains('upto'), 'Up to here moves to R102');
-check(rowOf('R102').querySelector('[data-a=print]').textContent.includes('Print 3'), 'Print shows the 3 labels owed');
+check(want('R102') === 3, 'Print labels counter shows the 3 labels owed');
 window.__zebra.length = 0;
 click(rowOf('R102').querySelector('[data-a=print]'));
 await settle();
@@ -162,7 +179,7 @@ check($('#printerPill').classList.contains('on'), 'printer pill goes green once 
 click(rowOf('R102').querySelector('[data-c="-"]'));
 await settle();
 check(made('R102') === 2 && window.eval('coloursOf(AppState.yard.items.find(i => i.key === "R102"))')[0].n === 2, '- takes one off (and off blue)');
-check(!rowOf('R102').querySelector('[data-a=print]') && rowOf('R102').querySelector('[data-p=all]'), 'nothing owed once labels are printed');
+check(want('R102') === 0 && rowOf('R102').querySelector('[data-a=print]').disabled, 'nothing owed once labels are printed: 0, Print off');
 click(rowOf('R102').querySelector('.note-btn'));
 click($('#modalSheet [data-a=reprint]'));
 check($$('#modalSheet [data-n]').length === 3, 'reprint sheet offers labels 1-3');
@@ -173,19 +190,57 @@ await settle();
 check((window.__zebra.join('').match(/\^XA/g) || []).length === 1 && window.__zebra.join('').includes('2/20'), 'reprints just label 2');
 click(rowOf('R102').querySelector('[data-c="+"]'));
 click(rowOf('R102').querySelector('[data-c="+"]'));
-check(rowOf('R102').querySelector('[data-a=print]').textContent.includes('Print 1'), 'back to 3 made needs no label, the 4th owes one');
+check(want('R102') === 1, 'back to 3 made needs no label, the 4th owes one');
+// Print labels counter: + / − and Print prints the number shown.
+click(rowOf('R102').querySelector('[data-l="+"]'));
+click(rowOf('R102').querySelector('[data-l="+"]'));
+click(rowOf('R102').querySelector('[data-l="-"]'));
+check(want('R102') === 2, 'Print labels + + − : 2');
+window.__zebra.length = 0;
+click(rowOf('R102').querySelector('[data-a=print]'));
+await settle();
+check((window.__zebra.join('').match(/\^XA/g) || []).length === 2 && window.__zebra.join('').includes('4/20') && window.__zebra.join('').includes('5/20'),
+  'Print prints the 2 shown: labels 4 and 5 (one ahead of what is cut)');
+check(want('R102') === 0 && made('R102') === 4, 'then the counter is back to 0; cut stays 4');
+// Type the Print labels number.
+click(rowOf('R102').querySelector('[data-l=set]'));
+$('#modalSheet #qCount').value = '3';
+click($('#modalSheet [data-a=set]'));
+check(want('R102') === 3, 'typed 3 labels');
+click(rowOf('R102').querySelector('[data-c="+"]'));
+check(want('R102') === 0, 'cutting another puts it back to the labels owed (none: 5 printed)');
+// Type the Purlins cut number.
+click(rowOf('R102').querySelector('[data-c=set]'));
+check($('#modalSheet #qCount').value === '5', 'cut sheet starts on 5');
+$('#modalSheet #qCount').value = '8';
+click($('#modalSheet [data-a=set]'));
+await settle();
+check(made('R102') === 8 && posted.filter(e => e.event === 'set_done' && e.item_key === 'R102').pop().data.done === 8, 'typed 8 cut, saved');
+check(posted.filter(e => e.event === 'set_colour' && e.item_key === 'R102').pop().data.colours.blue === 8, 'the new ones in blue');
+check(want('R102') === 3, 'labels 6-8 owed');
+click(rowOf('R102').querySelector('[data-c=set]'));
+$('#modalSheet #qCount').value = '4';
+click($('#modalSheet [data-a=set]'));
+await settle();
+check(made('R102') === 4, 'typed down to 4');
 await settle();
 const before1 = posted.length;
 click(rowOf('R103') || rowOf('R104') || rowOf('R115'));
 await settle();
 check(!$('#modalOverlay').classList.contains('show') && posted.length === before1, 'tapping the middle of a row does nothing');
-check($('#btnPrintShown').textContent.includes('Print 24 labels'), 'footer: every label owed on the lines shown (got ' + $('#btnPrintShown').textContent + ')');
+check($('#btnPrintShown').textContent.includes('Print 23 labels'), 'footer: every label owed on the lines shown (got ' + $('#btnPrintShown').textContent + ')');
 window.__zebra.length = 0;
 click($('#btnPrintShown'));
 click($('#modalSheet [data-a=yes]'));
 await settle();
-check((window.__zebra.join('').match(/\^XA/g) || []).length === 24 && $('#owedSummary').style.display === 'none', 'footer prints all 24 owed, then nothing is owed');
+check((window.__zebra.join('').match(/\^XA/g) || []).length === 23 && $('#owedSummary').style.display === 'none', 'footer prints all 23 owed, then nothing is owed');
 check($('#doneCount').textContent === '27', 'done count is the pieces made (got ' + $('#doneCount').textContent + ')');
+// A line with every label printed: the counter reprints from label 1.
+click(rowOf('R101').querySelector('[data-l="+"]'));
+window.__zebra.length = 0;
+click(rowOf('R101').querySelector('[data-a=print]'));
+await settle();
+check((window.__zebra.join('').match(/\^XA/g) || []).length === 1 && window.__zebra.join('').includes('1/23'), 'all printed: + then Print reprints label 1');
 
 console.log('Repeated mark');
 const r121 = $$('.item-row').filter(r => r.querySelector('.m').textContent === 'R121');
@@ -196,13 +251,13 @@ check(posted.some(e => e.event === 'set_done' && e.item_key === 'R121 @7316' && 
 click(r121[1].querySelector('[data-c="-"]'));
 
 console.log('Colours');
-click(rowOf('R116').querySelector('[data-p=all]'));
-click(rowOf('R117').querySelector('[data-p=all]'));
+addAll('R116');
+addAll('R117');
 await settle();
 check(posted.some(e => e.event === 'set_colour' && e.item_key === 'R116' && e.data.colours.blue === 10), 'Add all: the rest made in blue');
 check(posted.some(e => e.event === 'set_done' && e.item_key === 'R116' && e.data.done === 10), 'and marked made');
 check(rowOf('R116').style.getPropertyValue('--shade').includes('#dce9fb'), 'coloured row is shaded');
-check(rowOf('R116').querySelector('[data-a=print]').textContent.includes('Print 10'), 'Add all owes the labels');
+check(want('R116') === 10, 'Add all owes the labels');
 click($('#paintBar [data-c=erase]'));
 click(rowOf('R117').querySelector('[data-p=clear]'));
 await settle();
@@ -212,7 +267,7 @@ check(rowOf('R117').querySelector('[data-c="+"]').disabled, 'no + with the erase
 
 console.log('Print in a colour');
 click($('#paintBar [data-c=purple]'));
-click(rowOf('R122').querySelector('[data-p=all]'));
+addAll('R122');
 window.__zebra.length = 0;
 click(rowOf('R122').querySelector('[data-a=print]'));
 await settle();
@@ -262,8 +317,8 @@ console.log('Split colours');
 click($('#tabbar button[data-tab=items]'));
 click($('#statusChips button[data-status=all]'));
 click($('#paintBar [data-c=blue]'));
-check(rowOf('R115').querySelector('[data-c="+"]') && rowOf('R115').querySelector('[data-p=all]'), 'with a colour: + on the left, Add all on the right');
-click(rowOf('R115').querySelector('[data-p=all]'));
+check(rowOf('R115').querySelector('[data-c="+"]') && rowOf('R115').querySelector('[data-l="+"]'), 'with a colour: + on the left, Print labels on the right');
+addAll('R115');
 click($('#paintBar [data-c=green]'));
 click(rowOf('R115').querySelector('[data-c="+"]'));
 click(rowOf('R115').querySelector('[data-c="+"]'));
@@ -342,9 +397,8 @@ click($('#btnStartJob'));
 await settle();
 check(posted.some(e => e.event === 'session_start'), 'session_start saved');
 check($('#btnFinishJob').style.display === 'block', 'Finish session shows');
-const r122s = $$('.item-row').find(r => r.querySelector('.m').textContent === 'R122');
 click($('#paintBar [data-c=blue]'));
-click(r122s.querySelector('[data-p=all]'));
+addAll('R122');
 click($('#btnFinishJob'));
 click($('#modalSheet [data-a=yes]'));
 await settle();

@@ -9,9 +9,10 @@ served as-is by GitHub Pages from `main` (root folder) at
 is the only source of truth.**
 
 The operator picks a work order from the Smartsheet schedule, the app reads
-that work order's yard list PDF, and the operator taps + on a line as each
-purlin comes off the machine, then Print for the labels owed (one or a few at a
-time). Made and labelled are counted separately. Pieces are then grouped into
+that work order's yard list PDF, and the operator taps + on a line's Purlins
+cut counter as each purlin comes off the machine, then prints labels from the
+line's Print labels counter (one or a few at a time). Cut and labelled are
+counted separately. Pieces are then grouped into
 packs, and each pack gets its own label with a QR code back to the Smartsheet
 row.
 
@@ -41,7 +42,8 @@ are separate files on purpose, never merge them.
 - **Read cell `value`, not `displayValue`. Match columns by title, never by
   ID.** Report cells use `virtualColumnId`, not `columnId`.
 - **localStorage is never the source of truth.** It holds connection details,
-  printer settings and the offline outbox (`pq_outbox`) only. All keys start
+  printer settings, the offline outbox (`pq_outbox`) and the new-jobs marker
+  (`pq_jobs_seen`) only. All keys start
   with `pq_`.
 
 ## Smartsheet specifics
@@ -56,6 +58,18 @@ are separate files on purpose, never merge them.
   first. Tapping one shows only jobs using it and turns that size chip orange
   on each card (`profileName`, `jobProfiles`, `profileCounts`; DOM-free,
   tested). Hidden when the list has only one profile; not saved.
+- **New jobs** (the bay asked, Dec 2026): the report's `Created` column.
+  Work orders created after `pq_jobs_seen` (per tablet) get a banner on the
+  Jobs screen, NEW on their card and a dot on the Jobs tab, until **Got it**
+  (`newJobsSince`, `latestCreated`). The first load on a tablet counts
+  everything as seen. The list reloads itself every 5 minutes
+  (`refreshJobsQuietly`, no spinner) and a toast says when a new one appears.
+- **Work record**: the session bar's **Work record** button opens the
+  Smartsheet Work Record form for the job. Each work order's link is in the
+  Work Order sheet's `Work Record URL` column (not in the report), all the
+  same form with `Order ID`, `Department=Purlins` and `Project` filled in, so
+  `workRecordUrl` builds it (`CONFIG.WORK_RECORD_FORM`); the column wins if
+  it's ever added to the report.
 - Useful report columns: Primary, Complete, Project & Zone Number, Work Order
   Type, Scheduled Start/End Date, P_Purpose (Site/Factory), P_Size #1-5,
   P_Meters #n, P_Total Weight (kg).
@@ -125,19 +139,27 @@ Reworked with the bay, Dec 2026: "one purlin comes off the line, maybe he
 prints a few labels at a time, and he may walk away for a long time and needs
 to see where he's up to".
 
-- **Each row**: − / made count / + on the left, the 📝 button, and on the
-  right **Print N** (the labels owed), else **Add all** (with a colour, the
-  rest made in it, no printing), else **Reprint** on a finished line.
-  Tapping the middle of a row does nothing (the bay picked this; the old
-  item sheet with From/To steppers was confusing and is gone).
+- **Each row has two counters** (the bay asked, Dec 2026): **Purlins cut**
+  on the left (− / count / +), then the line's details and 📝, and **Print
+  labels** on the right (− / count / + and **Print**, which prints the number
+  shown). Tap either number to type it (`openCountSheet`); the cut sheet also
+  has None and **Add all in <colour>**, the print sheet Labels owed and All.
+  Typing more cut needs a colour like + does (`piecesSetTo`). Tapping the
+  middle of a row does nothing.
+- **Print labels counter**: starts on the labels owed (`printWant`); − / +
+  or typing changes it (`AppState.printQty`, not saved), and changing the cut
+  count or printing puts it back. The numbers printed carry on from the last
+  label printed, can run ahead of what's cut, never past the line's quantity,
+  and once every label is printed start again at 1 as reprints (`labelRun`,
+  `labelStart`, `labelRunMax`; DOM-free, tested).
 - **Made** is `state.done[key]` (`set_done`). **Labelled** is
   `state.labelled[key]`, the highest piece label printed, replayed from the
   existing `print` events (`data.to`, kind `piece`), so no migration.
   Owed = made − labelled (`labelsOwed`). Printing never changes made, and
   + never prints. The footer prints every owed label on the lines shown; the
   progress line shows "N labels to print".
-- **Reprint**: on a finished line's row, or **Reprint labels** in any line's
-  📝 sheet (with **Show in yard list**): a grid of label numbers to pick.
+- **Reprint** particular labels: **Reprint labels** in a line's 📝 sheet
+  (with **Show in yard list**): a grid of label numbers to pick.
 - **Up to here**: `state.lastKey`, the line whose made count changed last
   (replayed, so any tablet, days later). Orange edge and tag; opening the job
   scrolls to it (`scrollToUpTo`).
