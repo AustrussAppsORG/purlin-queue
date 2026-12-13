@@ -2920,7 +2920,7 @@ var qrcode = function() {
    CONFIG
    ========================================================================= */
 // Shown in Settings, to check which version a tablet has loaded.
-const APP_VERSION = '2026-12-10c';
+const APP_VERSION = '2026-12-10d';
 
 const CONFIG = {
   // "Purlin - Work Orders" report: every Purlins work order on the Work Order
@@ -3275,6 +3275,17 @@ function piecesRemoveOne(map, done, key){
 // and labelled are kept apart (the bay asked, Dec 2026): +1 as each purlin
 // comes off, then Print prints the ones owed, one or a few at a time.
 function labelsOwed(done, labelled){ return Math.max(0, (done || 0) - (labelled || 0)); }
+
+// The yard list's comment as shown on a row and printed on a label. "Cut on
+// site" is left off (the bay asked, Dec 2026: it doesn't help the operator),
+// including inside a longer comment; anything else is kept as written.
+function shownComment(c){
+  return String(c || '')
+    .replace(/\bcut\s+on\s+site\b/ig, '')
+    .replace(/^[\s,;:\-\/&.]+|[\s,;:\-\/&]+$/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
 // Made up to n (printing labels from..to), the new ones in this colour, or
 // plain with no colour.
 function piecesDoneTo(map, done, n, key){
@@ -3547,7 +3558,7 @@ function pieceLabelLayout(p, cfg){
   items.push({ t: 'text', x: g.m, y: bottomY, w: inner - (woW ? woW + g.gap : 0), size: g.t, align: 'L',
     text: [p.profile, p.length ? Math.round(p.length) + ' mm' : ''].filter(Boolean).join('  ') });
   if(wo) items.push({ t: 'text', x: right - woW, y: bottomY, w: woW, size: g.t, align: 'R', text: wo });
-  const comment = p.comment ? String(p.comment).toUpperCase() : '';
+  const comment = shownComment(p.comment).toUpperCase();
   const bandTop = barH + g.gap;
   const bandBottom = bottomY - g.gap - (comment ? g.t + g.gap : 0);
   const markH = fitFont(p.mark, inner, bandBottom - bandTop);
@@ -4649,8 +4660,8 @@ function itemRow(it){
       '<span class="specs"><b>' + Math.round(it.length) + ' mm</b> &middot; ' + escapeHtml(profileLabel(it)) +
         (it.material && !/austruss_(purlin|siderail)/i.test(it.material) ? ' &middot; ' + escapeHtml(it.material) : '') + '</span>' +
         (upTo ? '<span class="upto-tag">Up to here</span>' : '') + '</div>' +
-      (it.comment || noteOf(it) || coloursOf(it).length || labelled ? '<div class="line2">' +
-        (it.comment ? '<span class="note">' + escapeHtml(it.comment) + '</span>' : '') +
+      (shownComment(it.comment) || noteOf(it) || coloursOf(it).length || labelled ? '<div class="line2">' +
+        (shownComment(it.comment) ? '<span class="note">' + escapeHtml(shownComment(it.comment)) + '</span>' : '') +
         (noteOf(it) ? '<span class="unote" title="' + escapeHtml(noteOf(it)) + '">&#128221; ' + escapeHtml(shortNote(noteOf(it))) + '</span>' : '') +
         colourNote(it) +
         (labelled ? '<span class="lbld">' + (labelled === 1 ? 'Label 1' : 'Labels 1-' + labelled) + ' printed</span>' : '') + '</div>' : '') +
@@ -4779,7 +4790,7 @@ function openNoteSheet(it){
   const had = noteOf(it);
   const sheet = openSheet('<h2>&#128221; Note on ' + escapeHtml(it.mark) + ' &times;' + it.qty + '</h2>' +
     '<p class="sub" style="margin-bottom:8px;">' + Math.round(it.length) + ' mm &middot; ' + escapeHtml(profileLabel(it)) +
-      (it.comment ? ' &middot; yard list says <b style="color:var(--orange-dark);">' + escapeHtml(it.comment) + '</b>' : '') + '</p>' +
+      (shownComment(it.comment) ? ' &middot; yard list says <b style="color:var(--orange-dark);">' + escapeHtml(shownComment(it.comment)) + '</b>' : '') + '</p>' +
     '<textarea class="note-input" id="qNote" rows="4" maxlength="500" placeholder="e.g. 2 came off bent, recut tomorrow">' + escapeHtml(had) + '</textarea>' +
     '<div class="btn-row" style="margin-top:12px;">' +
       (had ? '<button class="btn outline" data-a="clear">Delete note</button>' : '<button class="btn outline" data-a="close">Cancel</button>') +
@@ -4888,7 +4899,7 @@ function labelZone(j){
 function pieceParams(it, n){
   const j = AppState.job;
   return { mark: it.mark, jobNo: labelJobNo(j), jobName: labelJobName(j), zone: labelZone(j), workOrderId: j.workOrderId,
-    profile: profileLabel(it), length: it.length, comment: it.comment, n, of: it.qty };
+    profile: profileLabel(it), length: it.length, comment: shownComment(it.comment), n, of: it.qty };
 }
 
 // Prints piece labels (1-based numbers) for one line. Printing doesn't change

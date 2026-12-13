@@ -156,6 +156,9 @@ to see where he's up to".
 - Rows are shaded in equal bands across the row (colours, plain, then white
   for pieces not made yet), split on a slant (`COLOUR_SLANT`), with a note
   like "10/12 blue · 2/12 green". The finish (GAL) isn't shown: they're all GAL.
+- **"Cut on site" is never shown** (the bay asked, Dec 2026): not on the
+  row, the 📝 sheet or the piece label, and taken out of a longer comment
+  (`shownComment`). The parsed `it.comment` keeps it.
 
 In the pack sheet, a colour filter's **All** adds that colour's pieces, and
 the pack line remembers the colour (`contents[].colour`); packing pieces not
@@ -221,7 +224,7 @@ this). Buttons stay at least 46px for gloves.
   - right-aligned words get a generous box (`roomFor`): the printer squashes
     text that's wider than its box onto itself;
   - piece label: the bar (6 mm, `LABEL_HEAD`) has n/of on the right; then the
-    mark as big as fits, any comment, profile + length and the work order;
+    mark as big as fits, any comment (not "Cut on site"), profile + length and the work order;
   - pack label: the bar has the work order on the right; then a big
     "PACK n" (`PACK_TITLE`, 11 mm), the contents in columns, pieces + kg,
     and the QR (error correction M, `^FDMA,`) filling the space on the

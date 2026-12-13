@@ -353,6 +353,7 @@ check(se && se.data.pieces === 12 && Math.abs(se.data.metres - 87.8) < 0.2, 'ses
 
 console.log('Notes and job times');
 const r118 = () => $$('.item-row').find(r => r.querySelector('.m').textContent === 'R118');
+check(!/cut on site/i.test(r118().textContent), 'yard list comment Cut on site not shown on the row');
 click(r118().querySelector('.note-btn'));
 $('#modalSheet #qNote').value = 'Two came off bent, recut them tomorrow morning before the truck';
 click($('#modalSheet [data-a=save]'));
