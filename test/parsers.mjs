@@ -27,7 +27,7 @@ if(cut < 0) throw new Error('APP STATE banner not found in index.html; update MA
 const logic = appScript.slice(0, cut);
 const api = new Function(logic + `; return { CONFIG, groupRows, findHeaderColumns, parseYardList, parseSize, assignItemKeys,
   replayEvents, piecesRemoveOne, labelsOwed, shownComment, profileName, jobProfiles, profileCounts, shortNote, minutesText, sessionsMinutes, timesFrom, openSessionsFrom, packedQty, nextPackNumber, pieceLabelZpl, packLabelZpl, packLabelPages, testLabelZpl,
-  zplText, labelDots, fitFont, getPageItems, pieceLabelLayout, packLabelLayouts, layoutHtml, fitHeadLine, colourSplit, colourAddOne, colourAll, colourBackground, piecesSplit, piecesAddOne, piecesAddAll, piecesDoneTo };`)();
+  zplText, labelDots, fitFont, getPageItems, pieceLabelLayout, packLabelLayouts, layoutHtml, fitHeadLine, colourSplit, colourAddOne, colourAll, colourBackground, piecesSplit, piecesAddOne, piecesAddAll, piecesDoneTo, piecesSetTo, labelStart, labelRunMax, labelRun, workRecordUrl, newJobsSince, latestCreated };`)();
 
 let failures = 0, checks = 0;
 function check(cond, msg){ checks++; if(!cond){ failures++; console.log('  FAIL ' + msg); } }
@@ -275,6 +275,22 @@ eq(api.parseSize('EC250 x 2.40 BMT'), { profile: 'EC250', gauge: '2.4' }, 'parse
   eq(api.piecesAddAll({ green: 12 }, 12, 12, 'blue'), { colours: { blue: 12 }, done: 12 }, 'Add all on a line all in another colour moves it');
   eq(api.piecesDoneTo({ blue: 2 }, 2, 7, 'green'), { colours: { blue: 2, green: 5 }, done: 7 }, 'printing labels 3-7 in green');
   eq(api.piecesDoneTo({}, 2, 7, null), { colours: {}, done: 7 }, 'printing with no colour leaves them plain');
+  eq(api.piecesSetTo({ blue: 3 }, 3, 10, 7, 'green'), { colours: { blue: 3, green: 4 }, done: 7 }, 'typed cut up: the new ones in the colour');
+  eq(api.piecesSetTo({ blue: 3, green: 4 }, 7, 10, 2, 'green'), { colours: { blue: 2 }, done: 2 }, 'typed cut down: off the colour picked first, then the rest');
+  eq(api.piecesSetTo({ blue: 3 }, 3, 10, 99, 'blue'), { colours: { blue: 10 }, done: 10 }, 'typed cut capped at the quantity');
+  eq(api.labelRun(3, 10, 2), [4, 5], 'print labels carry on from the last printed');
+  eq(api.labelRun(8, 10, 5), [9, 10], 'never past the quantity');
+  eq(api.labelRun(10, 10, 2), [1, 2], 'all printed: reprints from 1');
+  eq(api.labelRun(0, 10, 0), [], 'nothing to print');
+  eq(api.labelRunMax(3, 10), 7, 'print labels max: the labels left');
+  eq(api.labelRunMax(10, 10), 10, 'print labels max when all printed: the whole line again');
+  eq(api.workRecordUrl({ workOrderId: 'W-14609', zone: '24438 - Leppington - V1' }),
+    'https://app.smartsheet.com/b/form/cc75583690834c919a50dcbd0c579bf2?Order%20ID=W-14609&Department=Purlins&Project=24438%20-%20Leppington%20-%20V1', 'work record form link');
+  eq(api.workRecordUrl({ workOrderId: 'W-1', zone: 'x', workRecordUrl: 'https://example.com/f' }), 'https://example.com/f', 'Work Record URL column wins when there');
+  const jobsN = [{ workOrderId: 'A', created: '2026-12-10T00:00:00Z' }, { workOrderId: 'B', created: '2026-12-12T00:00:00Z' }, { workOrderId: 'C', created: '2026-12-13T00:00:00Z', complete: 'Complete' }];
+  eq(api.newJobsSince(jobsN, '').map(j => j.workOrderId), [], 'first look: nothing is new');
+  eq(api.newJobsSince(jobsN, '2026-12-11T00:00:00Z').map(j => j.workOrderId), ['B'], 'new: created since last seen, not complete');
+  eq(api.latestCreated(jobsN), '2026-12-13T00:00:00Z', 'newest Created');
   const bg = api.colourBackground(api.colourSplit({ blue: 8, green: 2 }, 10));
   check(bg.includes('#dcf5df 0%, #dcf5df 50%, #dce9fb 50%, #dce9fb 100%') && bg.includes('110deg'), 'two colours shade half and half');
   const bg4 = api.colourBackground(api.colourSplit({ green: 1, blue: 1, yellow: 1, red: 1 }, 4));
