@@ -2941,7 +2941,7 @@ var qrcode = function() {
    CONFIG
    ========================================================================= */
 // Shown in Settings, to check which version a tablet has loaded.
-const APP_VERSION = '2026-12-14a';
+const APP_VERSION = '2026-12-14c';
 
 const CONFIG = {
   // "Purlin - Work Orders" report: every Purlins work order on the Work Order
@@ -3332,13 +3332,16 @@ function piecesSetTo(map, done, qty, n, key){
   return r;
 }
 // Print labels counter: which label numbers a count of n prints. They carry
-// on from the last label printed; once every label on the line is printed
-// they start again at 1 (reprints). Never past the line's quantity.
+// on from the last label printed; past the line's quantity they go round
+// again from 1 (spares for lost or damaged labels: the bay asked, Dec 2026,
+// when the counter stopped at the labels left on the line).
+const PRINT_LABELS_MAX = 50;   // most labels one Print sends, as a guard
 function labelStart(labelled, qty){ return (labelled || 0) >= qty ? 1 : (labelled || 0) + 1; }
-function labelRunMax(labelled, qty){ return Math.max(0, qty - labelStart(labelled, qty) + 1); }
+function labelRunMax(labelled, qty){ return qty > 0 ? PRINT_LABELS_MAX : 0; }
 function labelRun(labelled, qty, n){
-  const a = [], start = labelStart(labelled, qty), to = Math.min(qty, start + Math.max(0, n || 0) - 1);
-  for(let i = start; i <= to; i++) a.push(i);
+  const a = [], start = labelStart(labelled, qty);
+  n = Math.min(Math.max(0, n || 0), labelRunMax(labelled, qty));
+  for(let i = 0; i < n; i++) a.push((start - 1 + i) % qty + 1);
   return a;
 }
 // The Work Record form for a work order, filled in like the sheet's own
@@ -4838,13 +4841,13 @@ function openCountSheet(it, kind){
   const sheet = openSheet('<h2>' + (cut ? 'Purlins cut' : 'Print labels') + ' &middot; ' + escapeHtml(it.mark) + ' &times;' + it.qty + '</h2>' +
     '<p class="sub" style="margin-bottom:10px;">' + (cut
       ? 'How many are cut, 0 to ' + it.qty + '. ' + (pc ? 'New ones go in ' + escapeHtml(pc.key) + '.' : 'Pick a colour first to add more.')
-      : 'How many labels to print, then Print on the row. They start at label ' + labelStart(labelled, it.qty) + (labelled >= it.qty ? ' (all printed before, so these are reprints)' : '') + '.') + '</p>' +
+      : 'How many labels to print, then Print on the row. Any number, for spares too. They start at label ' + labelStart(labelled, it.qty) + (labelled >= it.qty ? ' (all printed before, so these are reprints)' : '') + '.') + '</p>' +
     '<input type="number" inputmode="numeric" class="count-input" id="qCount" min="0" max="' + max + '" value="' + cur + '">' +
     '<div class="btn-row" style="margin-top:10px;">' +
       (cut ? '<button class="btn outline" data-q="0">None</button>' +
              (pc ? '<button class="btn outline" data-p="all" style="color:' + pc.accent + ';border-color:' + pc.accent + ';">Add all in ' + escapeHtml(pc.key) + '</button>' : '')
            : (owed ? '<button class="btn outline" data-q="' + Math.min(owed, max) + '">Labels owed (' + Math.min(owed, max) + ')</button>' : '') +
-             '<button class="btn outline" data-q="' + max + '">All ' + max + '</button>') +
+             '<button class="btn outline" data-q="' + it.qty + '">Whole line (' + it.qty + ')</button>') +
     '</div>' +
     '<div class="btn-row" style="margin-top:10px;"><button class="btn outline" data-a="close">Cancel</button><button class="btn" data-a="set">Set</button></div>');
   const input = sheet.querySelector('#qCount');
