@@ -2941,7 +2941,7 @@ var qrcode = function() {
    CONFIG
    ========================================================================= */
 // Shown in Settings, to check which version a tablet has loaded.
-const APP_VERSION = '2026-12-14b';
+const APP_VERSION = '2026-12-14c';
 
 const CONFIG = {
   // "Purlin - Work Orders" report: every Purlins work order on the Work Order
@@ -3602,7 +3602,7 @@ function labelTopBar(g, barH){
 }
 
 /* Piece label (bay's pick, Dec 2026 sample #07 + logo): black bar along the
-   top with the logo, "25411 - JOB NAME - F1" and "3/21" in white, the mark
+   top with the logo and "25411 - JOB NAME - F1" in white, the mark
    as big as fits, any comment ("CUT ON SITE"), then profile + length and the
    work order along the bottom. */
 function pieceLabelLayout(p, cfg){
@@ -3612,13 +3612,12 @@ function pieceLabelLayout(p, cfg){
   const barH = g.m + head + g.gap;
   const bar = labelTopBar(g, barH);
   const items = bar.items.slice();
-  const count = p.of ? p.n + '/' + p.of : '';
-  const countW = count ? roomFor(count, head) : 0;
+  // No "3/21" piece count on the bar (the bay asked, Dec 2026: it confused
+  // people), so the job line gets the whole bar.
   const right = g.w - g.m;
-  const headW = right - bar.textX - (countW ? countW + g.gap : 0);
+  const headW = right - bar.textX;
   const line = fitHeadLine(p, headW, head, g.t - Math.round(8 * g.s));
   items.push({ t: 'text', x: bar.textX, y: Math.round((barH - line.size) / 2), w: headW, size: line.size, align: 'L', text: line.text, inv: true });
-  if(count) items.push({ t: 'text', x: right - countW, y: Math.round((barH - head) / 2), w: countW, size: head, align: 'R', text: count, inv: true });
   const bottomY = g.h - g.m - g.t;
   const wo = p.workOrderId || '';
   const woW = wo ? roomFor(wo, g.t) : 0;

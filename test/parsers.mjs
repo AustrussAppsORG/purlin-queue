@@ -316,12 +316,11 @@ eq(api.parseSize('EC250 x 2.40 BMT'), { profile: 'EC250', gauge: '2.4' }, 'parse
   check(z.startsWith('^XA') && z.endsWith('^XZ'), 'piece ZPL wrapped in ^XA..^XZ');
   check(z.includes('^PW815') && z.includes('^LL384'), 'piece ZPL sets label size');
   check(z.includes('^FDR10 05^FS'), 'ZPL control character ^ stripped from text');
-  check(z.includes('^FD3/21^FS'), 'piece ZPL shows n/of');
   check(z.includes('^FDFOR CAPPING^FS'), 'piece ZPL shows the comment');
   const zc = api.pieceLabelZpl({ ...piece, comment: 'Cut on site' }, cfg);
   check(!/CUT ON SITE/.test(zc), 'piece ZPL leaves Cut on site off');
   check(z.includes('^FR^FD24438 - LEPPINGTON - V1^FS'), 'piece ZPL top line: job number - job name - zone, white on the bar');
-  check(z.includes('^FR^FD3/21^FS'), 'piece count is on the bar too');
+  check(!z.includes('3/21'), 'no piece count (3/21) on the label');
   check(/\^GFA,\d+,\d+,\d+,[0-9A-F]+\^FS/.test(z), 'piece label carries the logo bitmap');
   check(z.includes('^FDC250 x 1.9  618 mm^FS') && !/GAL/.test(z), 'piece ZPL bottom line, no finish');
   check(z.includes('^FDW-14608^FS'), 'piece ZPL shows the work order');

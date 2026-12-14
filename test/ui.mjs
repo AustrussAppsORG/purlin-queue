@@ -169,7 +169,7 @@ click(rowOf('R102').querySelector('[data-a=print]'));
 await settle();
 const zpl = window.__zebra.join('');
 check((zpl.match(/\^XA/g) || []).length === 3, '3 labels sent (got ' + (zpl.match(/\^XA/g) || []).length + ')');
-check(zpl.includes('^FDR102^FS') && zpl.includes('1/20') && zpl.includes('3/20') && !zpl.includes('4/20'), 'labels 1-3 of 20');
+check(zpl.includes('^FDR102^FS') && !/\d+\/20/.test(zpl), 'R102 labels, with no 1/20 count on them');
 check(zpl.includes('^FR^FD25411 - THE PONDS - F1^FS') && zpl.includes('^FDW-14551^FS'), 'labels carry job number - job name - zone and the work order');
 check(!/GAL/.test(zpl), 'no finish (GAL) on the labels');
 check(posted.some(e => e.event === 'print' && e.item_key === 'R102' && e.data.from === 1 && e.data.to === 3), 'print logged as labels 1-3');
@@ -187,7 +187,7 @@ click($('#modalSheet [data-n="2"]'));
 window.__zebra.length = 0;
 click($('#modalSheet [data-a=go]'));
 await settle();
-check((window.__zebra.join('').match(/\^XA/g) || []).length === 1 && window.__zebra.join('').includes('2/20'), 'reprints just label 2');
+check((window.__zebra.join('').match(/\^XA/g) || []).length === 1 && posted.filter(e => e.event === 'print' && e.item_key === 'R102').pop().data.from === 2, 'reprints just label 2');
 click(rowOf('R102').querySelector('[data-c="+"]'));
 click(rowOf('R102').querySelector('[data-c="+"]'));
 check(want('R102') === 1, 'back to 3 made needs no label, the 4th owes one');
@@ -199,7 +199,7 @@ check(want('R102') === 2, 'Print labels + + − : 2');
 window.__zebra.length = 0;
 click(rowOf('R102').querySelector('[data-a=print]'));
 await settle();
-check((window.__zebra.join('').match(/\^XA/g) || []).length === 2 && window.__zebra.join('').includes('4/20') && window.__zebra.join('').includes('5/20'),
+check((window.__zebra.join('').match(/\^XA/g) || []).length === 2 && (p => p.data.from === 4 && p.data.to === 5)(posted.filter(e => e.event === 'print' && e.item_key === 'R102').pop()),
   'Print prints the 2 shown: labels 4 and 5 (one ahead of what is cut)');
 check(want('R102') === 0 && made('R102') === 4, 'then the counter is back to 0; cut stays 4');
 // Type the Print labels number.
@@ -240,7 +240,7 @@ click(rowOf('R101').querySelector('[data-l="+"]'));
 window.__zebra.length = 0;
 click(rowOf('R101').querySelector('[data-a=print]'));
 await settle();
-check((window.__zebra.join('').match(/\^XA/g) || []).length === 1 && window.__zebra.join('').includes('1/23'), 'all printed: + then Print reprints label 1');
+check((window.__zebra.join('').match(/\^XA/g) || []).length === 1 && (p => p.data.from === 1 && p.data.to === 1)(posted.filter(e => e.event === 'print' && e.item_key === 'R101').pop()), 'all printed: + then Print reprints label 1');
 
 console.log('Repeated mark');
 const r121 = $$('.item-row').filter(r => r.querySelector('.m').textContent === 'R121');

@@ -247,7 +247,8 @@ this). Buttons stay at least 46px for gloves.
     it bolder; no finish (GAL);
   - right-aligned words get a generous box (`roomFor`): the printer squashes
     text that's wider than its box onto itself;
-  - piece label: the bar (6 mm, `LABEL_HEAD`) has n/of on the right; then the
+  - piece label: the bar (6 mm, `LABEL_HEAD`) has no piece count (the
+    "3/21" was taken off, Dec 2026: it confused people); then the
     mark as big as fits, any comment (not "Cut on site"), profile + length and the work order;
   - pack label: the bar has the work order on the right; then a big
     "PACK n" (`PACK_TITLE`, 11 mm), the contents in columns, pieces + kg,
