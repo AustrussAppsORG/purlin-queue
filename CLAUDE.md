@@ -143,15 +143,17 @@ to see where he's up to".
   on the left (− / count / +), then the line's details and 📝, and **Print
   labels** on the right (− / count / + and **Print**, which prints the number
   shown). Tap either number to type it (`openCountSheet`); the cut sheet also
-  has None and **Add all in <colour>**, the print sheet Labels owed and All.
+  has None and **Add all in <colour>**, the print sheet Labels owed and Whole line.
   Typing more cut needs a colour like + does (`piecesSetTo`). Tapping the
   middle of a row does nothing.
 - **Print labels counter**: starts on the labels owed (`printWant`); − / +
   or typing changes it (`AppState.printQty`, not saved), and changing the cut
   count or printing puts it back. The numbers printed carry on from the last
-  label printed, can run ahead of what's cut, never past the line's quantity,
-  and once every label is printed start again at 1 as reprints (`labelRun`,
-  `labelStart`, `labelRunMax`; DOM-free, tested).
+  label printed, can run ahead of what's cut, and past the line's quantity
+  go round again from 1, so spares can be printed for lost labels (the bay
+  asked, Dec 2026: it used to stop at the labels left). One Print sends at
+  most `PRINT_LABELS_MAX` (50) (`labelRun`, `labelStart`, `labelRunMax`;
+  DOM-free, tested). The print sheet has Labels owed and Whole line.
 - **Made** is `state.done[key]` (`set_done`). **Labelled** is
   `state.labelled[key]`, the highest piece label printed, replayed from the
   existing `print` events (`data.to`, kind `piece`), so no migration.
